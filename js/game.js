@@ -23,19 +23,14 @@ export class BattleRoyaleGame {
     this.net = net;
     this.ui = uiCallbacks;
 
-    // Three.js Renderer, Scene & Camera (fast, mobile & software-WebGL friendly)
+    // Three.js Scene & Camera (defer WebGLRenderer init by 1 tick so DOMContentLoaded & UI bind immediately!)
     this.renderer = null;
-    try {
-      this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-      this.renderer.shadowMap.enabled = false;
-    } catch (e) {
-      console.warn("WebGL init warning:", e);
-    }
-
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 650);
+
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+    });
 
     // Game mode state: 'lobby' | 'match'
     this.mode = "lobby";
@@ -96,13 +91,23 @@ export class BattleRoyaleGame {
     this.netTickAcc = 0;
     this.zoneDamageAcc = 0;
 
-    // Build initial lobby island + showcase character
+    // Build initial lobby showcase & defer WebGL context creation off the module parse critical path
     this._setupLobbyPreview();
 
     window.addEventListener("resize", () => this._onResize());
     this.lastTime = performance.now();
     this._loop = this._loop.bind(this);
-    requestAnimationFrame(this._loop);
+    setTimeout(() => {
+      try {
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.shadowMap.enabled = false;
+      } catch (e) {
+        console.warn("WebGL init warning:", e);
+      }
+      requestAnimationFrame(this._loop);
+    }, 30);
   }
 
   _onResize() {
