@@ -23,12 +23,16 @@ export class BattleRoyaleGame {
     this.net = net;
     this.ui = uiCallbacks;
 
-    // Three.js Renderer, Scene & Camera
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Three.js Renderer, Scene & Camera (fast, mobile & software-WebGL friendly)
+    this.renderer = null;
+    try {
+      this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.renderer.shadowMap.enabled = false;
+    } catch (e) {
+      console.warn("WebGL init warning:", e);
+    }
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 650);
@@ -104,20 +108,70 @@ export class BattleRoyaleGame {
   _onResize() {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    if (this.renderer) this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
   _setupLobbyPreview() {
     this.mode = "lobby";
     this._clearMatchEntities();
-    if (!this.map) {
-      this.map = new IslandMap(this.scene, 202612);
+    if (this.map) {
+      this.map.dispose();
+      this.map = null;
     }
+    if (this.lobbyStage) {
+      this.scene.remove(this.lobbyStage);
+    }
+
+    // Ultra-lightweight 3D lobby showcase stage (< 15 draw calls -> instant load, 60fps everywhere!)
+    this.scene.background = new THREE.Color(0x1b3456);
+    this.scene.fog = new THREE.FogExp2(0x1b3456, 0.025);
+
+    this.lobbyStage = new THREE.Group();
+    const hemi = new THREE.HemisphereLight(0xd9f4ff, 0x3b4d36, 1.15);
+    const sun = new THREE.DirectionalLight(0xffdfb0, 1.45);
+    sun.position.set(8, 14, 10);
+    const rim = new THREE.DirectionalLight(0x00d4ff, 0.75);
+    rim.position.set(-8, 6, -8);
+    this.lobbyStage.add(hemi, sun, rim);
+
+    // Tactical golden pedestal
+    const ped = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.7, 2.1, 0.35, 16),
+      new THREE.MeshLambertMaterial({ color: 0x263145, flatShading: true })
+    );
+    ped.position.y = -0.18;
+    this.lobbyStage.add(ped);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.75, 0.05, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffb800 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.02;
+    this.lobbyStage.add(ring);
+
+    // Scenic beach floor & background crates
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(36, 24),
+      new THREE.MeshLambertMaterial({ color: 0x253242 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.36;
+    this.lobbyStage.add(floor);
+
+    const crateMat = new THREE.MeshLambertMaterial({ color: 0xb38246, flatShading: true });
+    [[-3.2, 0.45, -2.5], [3.5, 0.6, -3.2], [2.4, 0.35, -3.8]].forEach(([x, y, z]) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(y * 2, y * 2, y * 2), crateMat);
+      m.position.set(x, y - 0.36, z);
+      m.rotation.y = x * 0.4;
+      this.lobbyStage.add(m);
+    });
+
+    this.scene.add(this.lobbyStage);
+
     this.lobbyRig = createCharacterRig(this.localSkin, "", false, false);
     this.lobbyRig.setWeapon("M4A1");
-    const lx = 0, lz = 115;
-    const ly = getTerrainHeight(lx, lz);
-    this.lobbyRig.root.position.set(lx, ly, lz);
+    this.lobbyRig.root.position.set(0, 0, 0);
     this.scene.add(this.lobbyRig.root);
     this.lobbyAngle = 0;
   }
@@ -136,6 +190,10 @@ export class BattleRoyaleGame {
   }
 
   _clearMatchEntities() {
+    if (this.lobbyStage) {
+      this.scene.remove(this.lobbyStage);
+      this.lobbyStage = null;
+    }
     if (this.lobbyRig) {
       this.scene.remove(this.lobbyRig.root);
       this.lobbyRig = null;
@@ -977,7 +1035,7 @@ export class BattleRoyaleGame {
 
   // ==================== MAIN UPDATE LOOP ====================
   _loop(now) {
-    requestAnimationFrame(this._loop);
+    const t0 = performance.now();
     const dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
 
@@ -987,17 +1045,27 @@ export class BattleRoyaleGame {
       this._updateMatch(dt);
     }
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.renderer) {
+      this.renderer.render(this.scene, this.camera);
+    }
+
+    // Adaptive yield: if software WebGL takes >60ms/frame, yield 16ms so UI & clicks stay 100% responsive
+    const frameMs = performance.now() - t0;
+    if (frameMs > 60) {
+      setTimeout(() => requestAnimationFrame(this._loop), 20);
+    } else {
+      requestAnimationFrame(this._loop);
+    }
   }
 
   _updateLobby(dt) {
-    this.lobbyAngle += dt * 0.38;
+    this.lobbyAngle += dt * 0.45;
     if (this.lobbyRig) {
-      this.lobbyRig.root.rotation.y = Math.sin(this.lobbyAngle * 0.7) * 0.55;
+      this.lobbyRig.root.rotation.y = Math.PI + Math.sin(this.lobbyAngle * 0.7) * 0.55;
       this.lobbyRig.updateAnim(dt, 0, "playing", false, 50);
       const p = this.lobbyRig.root.position;
-      this.camera.position.set(p.x + Math.sin(this.lobbyAngle * 0.3) * 1.4, p.y + 1.65, p.z + 4.3);
-      this.camera.lookAt(p.x, p.y + 1.25, p.z);
+      this.camera.position.set(p.x + Math.sin(this.lobbyAngle * 0.3) * 0.9, p.y + 1.55, p.z + 3.8);
+      this.camera.lookAt(p.x, p.y + 1.05, p.z);
     }
   }
 
