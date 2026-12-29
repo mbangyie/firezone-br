@@ -6,7 +6,9 @@
   <meta name="theme-color" content="#090d16" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>ALBAB FIRE PRO — 3D Battle Royale Online</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <title>ALBAB FIRE ZONE — 3D Battle Royale Online</title>
   <link rel="stylesheet" href="style.css" />
   <script src="./vendor/mqtt.min.js"></script>
 </head>
@@ -15,7 +17,7 @@
     <canvas id="game-canvas"></canvas>
   </div>
 
-  <!-- ==================== CINEMATIC ALBAB OPENING ==================== -->
+  <!-- ==================== CINEMATIC ALBAB FIRE ZONE OPENING ==================== -->
   <div id="opening-screen">
     <div class="opening-bg-glow"></div>
     <div class="opening-embers" id="opening-embers"></div>
@@ -33,9 +35,9 @@
         </div>
       </div>
 
-      <div class="opening-kicker">PRO EDITION • 3D BATTLE ROYALE</div>
-      <h1 class="opening-title">ALBAB <span>FIRE</span></h1>
-      <p class="opening-tagline">6 HERO SKILL • AIRDROP • BUGGY • GLOO WALL • BOOYAH!</p>
+      <div class="opening-kicker">OFFICIAL 3D BATTLE ROYALE</div>
+      <h1 class="opening-title">ALBAB <span>FIRE ZONE</span></h1>
+      <p class="opening-tagline">12 SENJATA • 6 HERO SKILL • TRAINING • AIRDROP • BOOYAH!</p>
 
       <div id="opening-loader" class="opening-loader">
         <div class="loader-meta">
@@ -43,16 +45,16 @@
           <span id="opening-percent">0%</span>
         </div>
         <div class="loader-track"><div id="opening-bar"></div></div>
-        <div id="opening-tip" class="opening-tip">Tips: Aktifkan Skill Karakter [V] saat genting!</div>
+        <div id="opening-tip" class="opening-tip">Tips: Coba mode TRAINING GROUND untuk latihan 12 senjata!</div>
       </div>
 
       <button id="btn-enter-arena" class="enter-arena-btn hidden">
-        <span>🔥 MASUK KE LOBBY ALBAB</span>
+        <span>🔥 MASUK KE ALBAB FIRE ZONE</span>
         <small>Ketuk untuk masuk (Suara &amp; Musik Aktif)</small>
       </button>
     </div>
 
-    <div class="opening-footer">ALBAB FIRE PRO v3.0 • ONLINE MULTIPLAYER • FULLSCREEN READY</div>
+    <div class="opening-footer">ALBAB FIRE ZONE v4.0 • PRO EDITION • PLAY STORE READY</div>
   </div>
 
   <!-- ==================== SNIPER SCOPE & VIGNETTES ==================== -->
@@ -68,12 +70,12 @@
   <div id="zone-vignette"></div>
   <div id="skill-vignette"></div>
 
-  <!-- ==================== PRO FREE FIRE LOBBY ==================== -->
+  <!-- ==================== PRO PLAY STORE LOBBY ==================== -->
   <div id="lobby-overlay" class="hidden">
     <!-- TOP BAR -->
     <div class="lobby-topbar">
       <div class="profile-chip" id="btn-open-profile" title="Edit Nama & Profil">
-        <div class="avatar-ring"><span id="lobby-avatar-letter">A</span></div>
+        <div class="avatar-ring"><span id="lobby-avatar-letter">A</span><em id="lobby-level-tag">Lv.1</em></div>
         <div class="profile-meta">
           <div class="profile-name-row">
             <strong id="lobby-player-name">ALBAB_Player</strong>
@@ -81,22 +83,24 @@
           </div>
           <div class="rank-line">
             <span id="lobby-rank-badge" class="rank-pill">BRONZE</span>
+            <span class="coin-pill">🪙 <b id="lobby-coins">250</b></span>
             <span id="lobby-booyah-count">🏆 0</span>
-            <span id="lobby-kill-count">💀 0</span>
           </div>
         </div>
       </div>
 
       <div class="lobby-brand-center">
-        <span class="mini-kicker">PRO BATTLEGROUNDS</span>
-        <div class="mini-logo">ALBAB <span>FIRE</span></div>
+        <span class="mini-kicker">PRO BATTLE ROYALE</span>
+        <div class="mini-logo">ALBAB <span>FIRE ZONE</span></div>
       </div>
 
       <div class="topbar-actions">
+        <button id="btn-open-missions" class="glass-btn gold" title="Misi Harian & Hadiah">📋<span id="mission-dot" class="notif-dot hidden"></span></button>
+        <button id="btn-open-armory" class="glass-btn cyan" title="Armory Skin Senjata">🔫</button>
         <button id="btn-fs-lobby" class="glass-btn" title="Fullscreen">⛶</button>
         <button id="btn-settings-lobby" class="glass-btn accent" title="Pengaturan Lengkap">⚙️</button>
         <button id="btn-sound-lobby" class="glass-btn" title="Suara">🔊</button>
-        <button id="btn-controls-help" class="glass-btn" title="Panduan Kontrol">🎮</button>
+        <button id="btn-controls-help" class="glass-btn" title="Kontrol">🎮</button>
       </div>
     </div>
 
@@ -113,38 +117,20 @@
       </div>
     </div>
 
-    <!-- LEFT FLOATING HERO SELECTOR -->
+    <!-- LEFT HERO DOCK -->
     <div class="lobby-left-dock">
       <div class="dock-title">HERO</div>
       <div class="skin-rail" id="skin-selector">
-        <button class="skin-pill active" data-skin="0">
-          <span class="swatch" style="background:linear-gradient(135deg,#ffb800,#ff4500)"></span>
-          <span>ALBAB</span>
-        </button>
-        <button class="skin-pill" data-skin="1">
-          <span class="swatch" style="background:linear-gradient(135deg,#00e5ff,#0f2b4c)"></span>
-          <span>CYBER</span>
-        </button>
-        <button class="skin-pill" data-skin="2">
-          <span class="swatch" style="background:linear-gradient(135deg,#2ee568,#163320)"></span>
-          <span>VIPER</span>
-        </button>
-        <button class="skin-pill" data-skin="3">
-          <span class="swatch" style="background:linear-gradient(135deg,#e040fb,#281238)"></span>
-          <span>SHADOW</span>
-        </button>
-        <button class="skin-pill" data-skin="4">
-          <span class="swatch" style="background:linear-gradient(135deg,#ff3355,#211318)"></span>
-          <span>CRIMSON</span>
-        </button>
-        <button class="skin-pill" data-skin="5">
-          <span class="swatch" style="background:linear-gradient(135deg,#f8fafc,#334155)"></span>
-          <span>PHANTOM</span>
-        </button>
+        <button class="skin-pill active" data-skin="0"><span class="swatch" style="background:linear-gradient(135deg,#ffb800,#ff4500)"></span><span>ALBAB</span></button>
+        <button class="skin-pill" data-skin="1"><span class="swatch" style="background:linear-gradient(135deg,#00e5ff,#0f2b4c)"></span><span>CYBER</span></button>
+        <button class="skin-pill" data-skin="2"><span class="swatch" style="background:linear-gradient(135deg,#2ee568,#163320)"></span><span>VIPER</span></button>
+        <button class="skin-pill" data-skin="3"><span class="swatch" style="background:linear-gradient(135deg,#e040fb,#281238)"></span><span>SHADOW</span></button>
+        <button class="skin-pill" data-skin="4"><span class="swatch" style="background:linear-gradient(135deg,#ff3355,#211318)"></span><span>CRIMSON</span></button>
+        <button class="skin-pill" data-skin="5"><span class="swatch" style="background:linear-gradient(135deg,#f8fafc,#334155)"></span><span>PHANTOM</span></button>
       </div>
     </div>
 
-    <!-- RIGHT FLOATING PRO HERO SKILL & LOADOUT CARD -->
+    <!-- RIGHT PRO HERO DETAIL & SKILL CARD -->
     <div id="hero-detail-card" class="hero-detail-card">
       <div class="hdc-top">
         <div>
@@ -153,7 +139,7 @@
         </div>
         <button id="btn-close-hero-card" class="mini-close-x">✕</button>
       </div>
-      <p id="hdc-lore" class="hdc-lore">Komandan legendaris Pulau ALBAB.</p>
+      <p id="hdc-lore" class="hdc-lore">Komandan elit ALBAB FIRE ZONE.</p>
 
       <div class="hdc-skill-box">
         <div class="hdc-skill-head">
@@ -166,9 +152,7 @@
         <p id="hdc-skill-desc">Pulihkan HP &amp; tambah kecepatan gerak.</p>
       </div>
 
-      <div class="hdc-passive">
-        <span>PASIF:</span> <span id="hdc-passive-text">+1 Gloo Wall ekstra</span>
-      </div>
+      <div class="hdc-passive"><span>PASIF:</span> <span id="hdc-passive-text">+1 Gloo Wall ekstra</span></div>
 
       <div class="hdc-stats">
         <div class="hstat"><span>HP</span><div class="hs-track"><div id="hs-hp"></div></div></div>
@@ -178,14 +162,16 @@
       </div>
 
       <div class="hdc-weapon-bar">
-        <small>PREVIEW SENJATA:</small>
+        <small>PREVIEW 12 SENJATA:</small>
         <div id="lobby-weapon-picker" class="wep-chips">
           <button class="wchip active" data-wep="GROZA">GROZA</button>
           <button class="wchip" data-wep="AWM">AWM</button>
           <button class="wchip" data-wep="AK47">AK47</button>
           <button class="wchip" data-wep="M4A1">M4A1</button>
-          <button class="wchip" data-wep="MP40">MP40</button>
+          <button class="wchip" data-wep="P90">P90</button>
           <button class="wchip" data-wep="M1887">SG2</button>
+          <button class="wchip" data-wep="DEAGLE">DEAGLE</button>
+          <button class="wchip" data-wep="KATANA">KATANA</button>
         </div>
       </div>
     </div>
@@ -200,7 +186,11 @@
           </button>
           <button id="btn-open-join" class="mode-btn join">
             <span class="m-ico">🔑</span>
-            <div><strong>GABUNG ROOM</strong><small>Kode Teman</small></div>
+            <div><strong>GABUNG</strong><small>Kode Room</small></div>
+          </button>
+          <button id="btn-play-training" class="mode-btn training">
+            <span class="m-ico">🎯</span>
+            <div><strong>TRAINING</strong><small>12 Senjata</small></div>
           </button>
           <div class="bot-mini-picker">
             <label>🤖 Bot: <strong id="label-bots-home">11</strong></label>
@@ -209,10 +199,42 @@
         </div>
 
         <button id="btn-play-solo" class="start-mega-btn">
-          <span class="start-main">MULAI SEKARANG</span>
-          <span class="start-sub">ALBAB ISLAND • BATTLE ROYALE</span>
+          <span class="start-main">MULAI BATTLE ROYALE</span>
+          <span class="start-sub">ALBAB FIRE ZONE • PULAU ALBAB</span>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- ==================== DAILY MISSIONS MODAL ==================== -->
+  <div id="missions-modal" class="modal hidden">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2>📋 MISI HARIAN ALBAB</h2>
+        <button class="icon-close" data-close="missions-modal">✕</button>
+      </div>
+      <div class="wallet-strip">
+        <span>🪙 Koin Kamu: <strong id="missions-coins">250</strong></span>
+        <span>⭐ Level: <strong id="missions-level">Lv.1</strong></span>
+      </div>
+      <div id="missions-list" class="missions-list"></div>
+      <button class="btn-dark full" style="margin-top:10px;" data-close="missions-modal">TUTUP</button>
+    </div>
+  </div>
+
+  <!-- ==================== ARMORY / WEAPON SKINS MODAL ==================== -->
+  <div id="armory-modal" class="modal hidden">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2>🔫 ARMORY SKIN SENJATA</h2>
+        <button class="icon-close" data-close="armory-modal">✕</button>
+      </div>
+      <div class="wallet-strip">
+        <span>🪙 Koin ALBAB: <strong id="armory-coins">250</strong></span>
+        <small>Main &amp; selesaikan misi untuk dapat Koin gratis!</small>
+      </div>
+      <div id="armory-skin-list" class="armory-list"></div>
+      <button class="btn-gold full" style="margin-top:12px;" data-close="armory-modal">SELESAI</button>
     </div>
   </div>
 
@@ -220,7 +242,7 @@
   <div id="settings-modal" class="modal hidden">
     <div class="modal-card settings-card">
       <div class="modal-header">
-        <h2>⚙️ PENGATURAN ALBAB FIRE PRO</h2>
+        <h2>⚙️ PENGATURAN ALBAB FIRE ZONE</h2>
         <button class="icon-close" data-close="settings-modal">✕</button>
       </div>
 
@@ -231,18 +253,17 @@
         <button class="stab" data-tab="tab-audio">🔊 Audio</button>
       </div>
 
-      <!-- TAB 1: GRAFIS & FULLSCREEN -->
       <div id="tab-graphics" class="settings-pane">
         <div class="s-row">
-          <div><strong>Mode Layar Penuh (Fullscreen)</strong><small>Tampilan maksimal tanpa bar browser</small></div>
+          <div><strong>Mode Layar Penuh (Fullscreen)</strong><small>Tampilan penuh tanpa bar browser</small></div>
           <button id="set-btn-fullscreen" class="mini-btn accent">⛶ AKTIFKAN</button>
         </div>
         <div class="s-row">
-          <div><strong>Auto Fullscreen saat Match</strong><small>Otomatis layar penuh saat mulai main</small></div>
+          <div><strong>Auto Fullscreen saat Match</strong><small>Otomatis layar penuh saat masuk arena</small></div>
           <label class="switch"><input type="checkbox" id="set-auto-fs" /><span></span></label>
         </div>
         <div class="s-row">
-          <div><strong>Kualitas Grafis 3D</strong><small>Sesuaikan dengan performa HP/PC</small></div>
+          <div><strong>Kualitas Grafis 3D</strong><small>Sesuaikan performa HP/PC</small></div>
           <div class="seg-group" id="set-quality">
             <button class="sg-btn" data-val="low">SMOOTH</button>
             <button class="sg-btn" data-val="medium">STANDARD</button>
@@ -258,7 +279,7 @@
           </div>
         </div>
         <div class="s-row">
-          <div><strong>Tampilkan Counter FPS</strong><small>Pantau kelancaran frame real-time</small></div>
+          <div><strong>Tampilkan Counter FPS</strong><small>Pantau frame rate real-time</small></div>
           <label class="switch"><input type="checkbox" id="set-show-fps" checked /><span></span></label>
         </div>
         <div class="s-slider-row">
@@ -267,10 +288,9 @@
         </div>
       </div>
 
-      <!-- TAB 2: SENSITIVITAS & AIM ASSIST -->
       <div id="tab-sens" class="settings-pane hidden">
         <div class="s-row">
-          <div><strong>Aim Assist (Bantu Bidik)</strong><small>Membantu mengunci musuh saat menembak di HP</small></div>
+          <div><strong>Aim Assist (Bantu Bidik)</strong><small>Mengunci halus musuh saat menembak di HP</small></div>
           <div class="seg-group" id="set-aim-assist">
             <button class="sg-btn" data-val="off">MATI</button>
             <button class="sg-btn active" data-val="medium">SEDANG</button>
@@ -278,7 +298,7 @@
           </div>
         </div>
         <div class="s-slider-row">
-          <div class="s-sl-head"><strong>Sensitivitas Umum (Lihat Sekeliling)</strong><span id="val-sens-gen">100%</span></div>
+          <div class="s-sl-head"><strong>Sensitivitas Umum</strong><span id="val-sens-gen">100%</span></div>
           <input type="range" id="set-sens-gen" min="25" max="200" value="100" />
         </div>
         <div class="s-slider-row">
@@ -290,23 +310,26 @@
           <input type="range" id="set-sens-sniper" min="15" max="180" value="65" />
         </div>
         <div class="s-row">
-          <div><strong>Balikkan Sumbu Y (Invert Look)</strong><small>Geser atas untuk lihat bawah</small></div>
+          <div><strong>Balikkan Sumbu Y</strong><small>Geser atas untuk lihat bawah</small></div>
           <label class="switch"><input type="checkbox" id="set-invert-y" /><span></span></label>
         </div>
       </div>
 
-      <!-- TAB 3: KONTROL & HUD -->
       <div id="tab-controls" class="settings-pane hidden">
         <div class="s-row">
-          <div><strong>Auto-Loot (Ambil Item Otomatis)</strong><small>Otomatis ambil senjata, vest, medkit &amp; gloo</small></div>
+          <div><strong>Auto-Loot (Ambil Otomatis)</strong><small>Otomatis ambil senjata, vest, medkit &amp; gloo</small></div>
           <label class="switch"><input type="checkbox" id="set-auto-loot" checked /><span></span></label>
         </div>
         <div class="s-row">
-          <div><strong>Auto-Sprint Joystick</strong><small>Otomatis lari cepat saat dorong penuh</small></div>
+          <div><strong>Auto-Sprint Joystick</strong><small>Lari cepat otomatis saat dorong penuh</small></div>
           <label class="switch"><input type="checkbox" id="set-auto-sprint" checked /><span></span></label>
         </div>
         <div class="s-row">
-          <div><strong>Tombol Tembak Kiri (HP)</strong><small>Atur kapan tombol tembak kiri muncul</small></div>
+          <div><strong>Getaran Haptik HP</strong><small>Getar halus saat tekan tombol, tembak &amp; ledakan</small></div>
+          <label class="switch"><input type="checkbox" id="set-haptics" checked /><span></span></label>
+        </div>
+        <div class="s-row">
+          <div><strong>Tombol Tembak Kiri (HP)</strong><small>Atur tampilan tombol tembak kiri</small></div>
           <div class="seg-group" id="set-left-fire">
             <button class="sg-btn active" data-val="always">SELALU</button>
             <button class="sg-btn" data-val="ads">SCOPE</button>
@@ -318,11 +341,11 @@
           <input type="range" id="set-touch-scale" min="80" max="130" value="100" />
         </div>
         <div class="s-slider-row">
-          <div class="s-sl-head"><strong>Transparansi Tombol HP</strong><span id="val-touch-opacity">85%</span></div>
-          <input type="range" id="set-touch-opacity" min="35" max="100" value="85" />
+          <div class="s-sl-head"><strong>Transparansi Tombol HP</strong><span id="val-touch-opacity">88%</span></div>
+          <input type="range" id="set-touch-opacity" min="35" max="100" value="88" />
         </div>
         <div class="s-row">
-          <div><strong>Gaya Crosshair</strong><small>Bentuk bidikan di tengah layar</small></div>
+          <div><strong>Gaya Crosshair</strong><small>Bentuk bidikan tengah layar</small></div>
           <div class="seg-group" id="set-ch-style">
             <button class="sg-btn active" data-val="classic">KLASIK</button>
             <button class="sg-btn" data-val="dot">TITIK</button>
@@ -341,22 +364,21 @@
         </div>
       </div>
 
-      <!-- TAB 4: AUDIO -->
       <div id="tab-audio" class="settings-pane hidden">
         <div class="s-slider-row">
           <div class="s-sl-head"><strong>Volume Utama (Master)</strong><span id="val-vol-master">85%</span></div>
           <input type="range" id="set-vol-master" min="0" max="100" value="85" />
         </div>
         <div class="s-slider-row">
-          <div class="s-sl-head"><strong>Volume Efek Suara (Senjata, Skill, Ledakan)</strong><span id="val-vol-sfx">90%</span></div>
+          <div class="s-sl-head"><strong>Volume Efek Suara (SFX)</strong><span id="val-vol-sfx">90%</span></div>
           <input type="range" id="set-vol-sfx" min="0" max="100" value="90" />
         </div>
         <div class="s-slider-row">
-          <div class="s-sl-head"><strong>Volume Musik Latar (BGM Lobby)</strong><span id="val-vol-bgm">55%</span></div>
+          <div class="s-sl-head"><strong>Volume Musik Latar (BGM)</strong><span id="val-vol-bgm">55%</span></div>
           <input type="range" id="set-vol-bgm" min="0" max="100" value="55" />
         </div>
         <div class="s-row">
-          <div><strong>Suara Langkah Kaki &amp; Mesin</strong><small>Efek audio realistis saat berlari &amp; berkendara</small></div>
+          <div><strong>Suara Langkah Kaki &amp; Mesin</strong><small>Audio langkah kaki &amp; deru Buggy</small></div>
           <label class="switch"><input type="checkbox" id="set-footsteps" checked /><span></span></label>
         </div>
       </div>
@@ -368,15 +390,19 @@
     </div>
   </div>
 
-  <!-- ==================== EDIT PROFILE MODAL ==================== -->
+  <!-- ==================== PROFILE MODAL ==================== -->
   <div id="profile-modal" class="modal hidden">
     <div class="modal-card compact">
       <div class="modal-header">
-        <h2>PROFIL SURVIVOR ALBAB</h2>
+        <h2>PROFIL ALBAB FIRE ZONE</h2>
         <button class="icon-close" data-close="profile-modal">✕</button>
       </div>
       <label class="field-label" for="input-name">NAMA DI DALAM GAME</label>
       <input id="input-name" type="text" maxlength="14" placeholder="ALBAB_Player" autocomplete="off" />
+      <div class="xp-box">
+        <div class="xp-head"><span>LEVEL <strong id="modal-level">1</strong></span><span id="modal-xp-pct">0%</span></div>
+        <div class="xp-track"><div id="modal-xp-fill"></div></div>
+      </div>
       <div class="career-grid">
         <div class="career-box"><span>RANK</span><strong id="modal-rank">BRONZE</strong></div>
         <div class="career-box"><span>BOOYAH</span><strong id="modal-booyah">0</strong></div>
@@ -407,29 +433,22 @@
       <div class="modal-header">
         <div>
           <span class="mini-badge" id="role-badge">HOST</span>
-          <h2 style="display:inline;margin-left:6px;">ROOM MABAR ALBAB</h2>
+          <h2 style="display:inline;margin-left:6px;">ROOM ALBAB FIRE ZONE</h2>
         </div>
         <button id="btn-leave-room" class="mini-btn danger">Keluar Room</button>
       </div>
-
       <div class="room-code-bar">
-        <div>
-          <small>KODE ROOM</small>
-          <div id="room-code-text">-----</div>
-        </div>
+        <div><small>KODE ROOM</small><div id="room-code-text">-----</div></div>
         <div class="room-copy-btns">
           <button id="btn-copy-code" class="mini-btn">📋 Salin Kode</button>
           <button id="btn-copy-link" class="mini-btn accent">🔗 Salin Link WA</button>
         </div>
       </div>
-
       <div class="connection-pill" id="room-conn-status">Menghubungkan ke server ALBAB...</div>
-
       <div class="room-split">
         <div class="room-col">
           <div class="col-head">PEMAIN (<span id="roster-count">1</span>/16)</div>
           <div id="roster-list" class="roster-list"></div>
-
           <div id="host-controls">
             <div class="room-mode-toggle">
               <button id="btn-mode-ffa" class="seg-btn active">⚔️ SOLO (Semua Lawan)</button>
@@ -440,11 +459,8 @@
               <input id="slider-bots-room" type="range" min="0" max="15" value="10" />
             </div>
           </div>
-          <div id="client-wait-box" class="wait-box hidden">
-            Menunggu <strong>HOST</strong> memulai pertandingan...
-          </div>
+          <div id="client-wait-box" class="wait-box hidden">Menunggu <strong>HOST</strong> memulai pertandingan...</div>
         </div>
-
         <div class="room-col chat-col">
           <div class="col-head">💬 CHAT ROOM</div>
           <div id="room-chat-log" class="chat-log"></div>
@@ -454,10 +470,7 @@
           </div>
         </div>
       </div>
-
-      <button id="btn-start-match" class="btn-gold full" style="margin-top:12px;">
-        ✈️ MULAI PERTANDINGAN ALBAB FIRE
-      </button>
+      <button id="btn-start-match" class="btn-gold full" style="margin-top:12px;">✈️ MULAI PERTANDINGAN</button>
     </div>
   </div>
 
@@ -465,7 +478,7 @@
   <div id="help-modal" class="modal hidden">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>🎮 PANDUAN KONTROL ALBAB FIRE PRO</h2>
+        <h2>🎮 PANDUAN ALBAB FIRE ZONE</h2>
         <button class="icon-close" data-close="help-modal">✕</button>
       </div>
       <div class="controls-columns">
@@ -473,49 +486,46 @@
           <h3>📱 HP / LAYAR SENTUH</h3>
           <ul>
             <li><b>Joystick Kiri</b> : Jalan, Lari &amp; Parasut</li>
-            <li><b>Geser Layar Kanan</b> : Bidik &amp; Putar Kamera</li>
-            <li><b>Tombol Api (🔥)</b> : Tembak (Aim Assist aktif)</li>
-            <li><b>Tombol Skill Hero</b> : Aktifkan Skill Spesial!</li>
-            <li><b>🎯 Scope</b> : Bidik Tajam / Sniper 4x</li>
-            <li><b>➕ / 🧊 / 💣</b> : Medkit, Gloo Wall, Granat</li>
-            <li><b>🚗 NAIK</b> : Kendarai Buggy di jalanan pulau</li>
-            <li><b>⛶ / ⚙️</b> : Layar Penuh &amp; Pengaturan Lengkap</li>
+            <li><b>Geser Layar Kanan</b> : Bidik &amp; Kamera</li>
+            <li><b>Tombol Terjun / Parasut</b> : Muncul besar di tengah bawah saat di pesawat!</li>
+            <li><b>Tombol Api (🔥)</b> : Tembak / Tebas Katana</li>
+            <li><b>Skill Hero / ➕ / 🧊 / 💣 / 💨</b> : Skill, Heal, Gloo, Granat, Smoke</li>
+            <li><b>Ketuk Minimap</b> : Peta Besar (Ada tombol ✕ TUTUP PETA!)</li>
           </ul>
         </div>
         <div>
           <h3>💻 PC / LAPTOP</h3>
           <ul>
-            <li><b>W A S D</b> : Gerak / Kemudi Buggy / Parasut</li>
-            <li><b>Mouse</b> : Bidik &amp; Kamera (Klik layar lock)</li>
-            <li><b>Klik Kiri / Kanan</b> : Tembak / Scope (ADS)</li>
-            <li><b>V</b> : Aktifkan Skill Karakter Hero!</li>
-            <li><b>Spasi</b> : Lompat / Terjun Pesawat &amp; Parasut</li>
-            <li><b>F</b> : Naik/Turun Buggy • <b>E</b> : Ambil Item / Airdrop</li>
-            <li><b>H</b> : Medkit • <b>G</b> : Gloo Wall • <b>Q</b> : Granat</li>
-            <li><b>R</b> : Reload • <b>M</b> : Peta Besar • <b>1/2/3</b> : Senjata</li>
+            <li><b>W A S D</b> : Gerak / Buggy / Parasut</li>
+            <li><b>Mouse</b> : Bidik (Klik layar untuk lock)</li>
+            <li><b>V</b> : Skill Hero • <b>Spasi</b> : Lompat / Terjun / Parasut</li>
+            <li><b>F</b> : Naik Buggy • <b>E</b> : Ambil Item / Airdrop</li>
+            <li><b>H</b> : Medkit • <b>G</b> : Gloo Wall • <b>Q</b> : Granat • <b>X</b> : Smoke</li>
+            <li><b>1 / 2 / 3</b> : Senjata / Katana • <b>R</b> : Reload • <b>M</b> : Peta</li>
           </ul>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ==================== FULLSCREEN TACTICAL MAP ==================== -->
+  <!-- ==================== FULLSCREEN TACTICAL MAP (FIXED MOBILE EXIT!) ==================== -->
   <div id="fullmap-overlay" class="modal hidden">
     <div class="fullmap-card">
-      <div class="modal-header">
+      <div class="modal-header" style="margin-bottom:8px;">
         <h2>🗺️ PETA PULAU ALBAB</h2>
-        <button class="icon-close" id="btn-close-fullmap">✕</button>
+        <button class="map-close-top" id="btn-close-fullmap">✕ TUTUP</button>
       </div>
       <canvas id="fullmap-canvas" width="420" height="420"></canvas>
       <div class="map-legend">
-        <span>🟡 Kamu</span><span>🔵 Zona Biru</span><span>⚪ Zona Aman</span><span>📦 Airdrop</span><span>🚗 Buggy</span><span>🔴 Musuh (Radar)</span>
+        <span>🟡 Kamu</span><span>🔵 Zona Biru</span><span>⚪ Zona Aman</span><span>📦 Airdrop</span><span>🚗 Buggy</span><span>🔴 Musuh</span>
       </div>
+      <button id="btn-close-fullmap-bottom" class="btn-gold full" style="margin-top:8px;padding:9px 14px;">✕ TUTUP PETA &amp; KEMBALI BERTEMPUR</button>
     </div>
   </div>
 
   <!-- ==================== IN-GAME HUD ==================== -->
   <div id="hud" class="hidden">
-    <!-- TOP LEFT: MINIMAP + ALIVE/KILL + FPS -->
+    <!-- TOP LEFT: MINIMAP + STATS -->
     <div id="hud-top-left">
       <div id="minimap-wrap" title="Ketuk untuk Peta Besar [M]">
         <canvas id="minimap-canvas" width="144" height="144"></canvas>
@@ -525,7 +535,7 @@
         </div>
       </div>
       <div class="compact-stats">
-        <div class="cstat"><small>HIDUP</small><strong id="hud-alive">16</strong></div>
+        <div class="cstat"><small id="hud-alive-lbl">HIDUP</small><strong id="hud-alive">16</strong></div>
         <div class="cstat kills"><small>KILL</small><strong id="hud-kills">0</strong></div>
         <div id="hud-fps-pill" class="fps-pill">60 FPS</div>
       </div>
@@ -538,24 +548,23 @@
         <div class="compass-needle">▼</div>
       </div>
       <div id="streak-banner" class="streak-banner hidden">FIRST BLOOD!</div>
+      <div id="quickchat-toast" class="quickchat-toast hidden">💬 Musuh di depan!</div>
       <div id="zone-alert" class="banner-alert hidden">ZONA AMAN MENYUSUT!</div>
       <div id="airdrop-alert" class="banner-alert airdrop hidden">📦 AIRDROP ALBAB JATUH!</div>
-      <div id="drop-banner" class="drop-banner hidden">
-        <div id="drop-phase-title">✈️ PESAWAT ALBAB-01 MELINTASI PULAU</div>
-        <div id="drop-phase-sub">Pilih lokasi mendarat lalu ketuk TERJUN!</div>
-        <button id="btn-drop-action" class="btn-drop-tap">🪂 TERJUN SEKARANG</button>
-      </div>
+      <div id="drop-status-pill" class="drop-status-pill hidden">✈️ PESAWAT ALBAB-01 • Pilih lokasi mendarat</div>
     </div>
 
     <!-- TOP RIGHT: QUICK ACTIONS + KILL FEED -->
     <div id="hud-top-right">
       <div class="hud-quick-btns">
+        <button id="btn-quickchat-toggle" class="mini-hud-btn" title="Radio Chat Cepat">💬</button>
         <button id="btn-fs-hud" class="mini-hud-btn" title="Layar Penuh">⛶</button>
         <button id="btn-settings-hud" class="mini-hud-btn" title="Pengaturan">⚙️</button>
         <button id="btn-fullmap-hud" class="mini-hud-btn" title="Peta Besar">🗺️</button>
         <button id="btn-touch-toggle" class="mini-hud-btn" title="Kontrol HP">📱</button>
         <button id="btn-exit-match" class="mini-hud-btn danger" title="Keluar">✕</button>
       </div>
+      <div id="quickchat-menu" class="quickchat-menu hidden"></div>
       <div id="kill-feed"></div>
     </div>
 
@@ -567,7 +576,13 @@
       <div id="alt-speed">0 km/j</div>
     </div>
 
-    <!-- CENTER CROSSHAIR, HITMARKER, DIRECTIONAL DAMAGE ARC -->
+    <!-- DEDICATED HIGH-Z-INDEX TACTILE DROP & PARACHUTE DOCK (ALWAYS TOUCHABLE ON MOBILE!) -->
+    <div id="drop-action-dock" class="drop-action-dock hidden">
+      <button id="btn-drop-action" class="btn-drop-mega">🪂 TERJUN DARI PESAWAT!</button>
+      <button id="btn-dive-fast" class="btn-dive-hold hidden">⬇️ TUKIK CEPAT (TAHAN)</button>
+    </div>
+
+    <!-- CROSSHAIR, HITMARKER, DIRECTIONAL DAMAGE ARC -->
     <div id="damage-arc" class="hidden"></div>
     <div id="crosshair">
       <div class="ch-line ch-top"></div>
@@ -602,9 +617,7 @@
     <div id="bottom-hud">
       <div class="consumables-row">
         <button id="btn-use-skill" class="consumable-btn skill ready" title="Skill Karakter [V]">
-          <span class="c-key">V</span>
-          <span id="hud-skill-icon">✨</span>
-          <span id="hud-skill-label">SIAP</span>
+          <span class="c-key">V</span><span id="hud-skill-icon">✨</span><span id="hud-skill-label">SIAP</span>
         </button>
         <button id="btn-use-medkit" class="consumable-btn med" title="Medkit [H]">
           <span class="c-key">H</span><span>➕</span><span class="c-count" id="hud-medkits">1</span>
@@ -614,6 +627,9 @@
         </button>
         <button id="btn-use-grenade" class="consumable-btn nade" title="Granat [Q]">
           <span class="c-key">Q</span><span>💣</span><span class="c-count" id="hud-grenades">2</span>
+        </button>
+        <button id="btn-use-smoke" class="consumable-btn smoke" title="Smoke Grenade [X]">
+          <span class="c-key">X</span><span>💨</span><span class="c-count" id="hud-smokes">2</span>
         </button>
       </div>
 
@@ -638,16 +654,14 @@
           <span class="ws-num">2</span><span class="ws-cat">KEDUA</span><span class="ws-name">KOSONG</span><span class="ws-ammo">--</span>
         </div>
         <div class="weapon-slot" data-slot="2" id="wslot-2">
-          <span class="ws-num">3</span><span class="ws-cat">SIDE</span><span class="ws-name">USP</span><span class="ws-ammo">15/∞</span>
+          <span class="ws-num">3</span><span class="ws-cat">MELEE</span><span class="ws-name">KATANA</span><span class="ws-ammo">∞</span>
         </div>
       </div>
     </div>
 
-    <!-- ERGONOMIC MOBILE TOUCH CONTROLS (Scalable & Opacity-Tunable) -->
+    <!-- ERGONOMIC MOBILE TOUCH CONTROLS (LOWER Z-INDEX SO HUD BUTTONS ALWAYS RECEIVE TOUCHES!) -->
     <div id="touch-controls" class="hidden">
-      <div id="touch-joy-zone">
-        <div id="touch-joy-base"><div id="touch-joy-knob"></div></div>
-      </div>
+      <div id="touch-joy-zone"><div id="touch-joy-base"><div id="touch-joy-knob"></div></div></div>
       <div id="touch-look-zone"></div>
       <button id="touch-fire-left" class="touch-btn fire-btn left-fire">🔥</button>
       <button id="touch-fire-right" class="touch-btn fire-btn main-fire">🔥</button>
@@ -661,20 +675,21 @@
   <!-- ==================== MATCH END / ALBAB BOOYAH OVERLAY ==================== -->
   <div id="end-overlay" class="hidden">
     <div class="end-card">
-      <div id="end-badge" class="end-badge">ALBAB BATTLEGROUNDS</div>
+      <div id="end-badge" class="end-badge">ALBAB FIRE ZONE</div>
       <h1 id="end-title" class="end-title">ALBAB BOOYAH!</h1>
-      <p id="end-subtitle" class="end-subtitle">Kamu survivor terakhir di Pulau ALBAB!</p>
+      <p id="end-subtitle" class="end-subtitle">Kamu menguasai Pulau ALBAB!</p>
+      <div id="end-medals" class="end-medals"></div>
 
       <div class="end-stats-grid">
         <div class="end-stat"><span class="es-lbl">PERINGKAT</span><strong id="stat-rank">#1</strong></div>
         <div class="end-stat"><span class="es-lbl">ELIMINASI</span><strong id="stat-kills">0</strong></div>
         <div class="end-stat"><span class="es-lbl">DAMAGE</span><strong id="stat-damage">0</strong></div>
-        <div class="end-stat"><span class="es-lbl">BERTAHAN</span><strong id="stat-time">0:00</strong></div>
+        <div class="end-stat"><span class="es-lbl">HADIAH</span><strong id="stat-reward">+150 🪙</strong></div>
       </div>
 
       <div class="end-actions">
         <button id="btn-play-again" class="btn-gold full">🔥 MAIN LAGI</button>
-        <button id="btn-back-lobby" class="btn-dark full">KEMBALI KE LOBBY ALBAB</button>
+        <button id="btn-back-lobby" class="btn-dark full">KEMBALI KE LOBBY</button>
       </div>
     </div>
   </div>

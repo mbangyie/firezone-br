@@ -1,5 +1,8 @@
-// ALBAB FIRE PRO v3.0 — Main Controller: Fullscreen, 4-Tab Pro Settings, Hero Loadout & Emotes, BGM, Online Room & Mobile HUD
-import { SKINS, WEAPONS, OPENING_TIPS, DEFAULT_SETTINGS, getRankFromCareer } from "./config.js";
+// ALBAB FIRE ZONE v4.0 — Main Controller: Fixed Map Exit, Fixed Tactile Parachute Controls, Armory, Missions, Training Ground, Quick-Chat & Pro Settings
+import {
+  SKINS, WEAPONS, WEAPON_SKINS, DAILY_MISSIONS, QUICK_CHATS,
+  OPENING_TIPS, DEFAULT_SETTINGS, getRankFromCareer, getLevelFromXp,
+} from "./config.js";
 import { NetworkManager, generateRoomCode } from "./network.js";
 import { BattleRoyaleGame } from "./game.js";
 import { sound } from "./audio.js";
@@ -32,12 +35,25 @@ const els = {
 
   btnOpenProfile: $("btn-open-profile"),
   lobbyAvatarLetter: $("lobby-avatar-letter"),
+  lobbyLevelTag: $("lobby-level-tag"),
   lobbyPlayerName: $("lobby-player-name"),
   lobbyRankBadge: $("lobby-rank-badge"),
+  lobbyCoins: $("lobby-coins"),
   lobbyBooyahCount: $("lobby-booyah-count"),
-  lobbyKillCount: $("lobby-kill-count"),
   heroSkinTitle: $("hero-skin-title"),
   heroRoleSub: $("hero-role-sub"),
+
+  btnOpenMissions: $("btn-open-missions"),
+  missionDot: $("mission-dot"),
+  missionsModal: $("missions-modal"),
+  missionsCoins: $("missions-coins"),
+  missionsLevel: $("missions-level"),
+  missionsList: $("missions-list"),
+
+  btnOpenArmory: $("btn-open-armory"),
+  armoryModal: $("armory-modal"),
+  armoryCoins: $("armory-coins"),
+  armorySkinList: $("armory-skin-list"),
 
   btnEmoteSalute: $("btn-emote-salute"),
   btnEmoteJump: $("btn-emote-jump"),
@@ -82,6 +98,7 @@ const els = {
   setInvertY: $("set-invert-y"),
   setAutoLoot: $("set-auto-loot"),
   setAutoSprint: $("set-auto-sprint"),
+  setHaptics: $("set-haptics"),
   setLeftFire: $("set-left-fire"),
   setTouchScale: $("set-touch-scale"),
   valTouchScale: $("val-touch-scale"),
@@ -100,6 +117,9 @@ const els = {
 
   profileModal: $("profile-modal"),
   inputName: $("input-name"),
+  modalLevel: $("modal-level"),
+  modalXpPct: $("modal-xp-pct"),
+  modalXpFill: $("modal-xp-fill"),
   modalRank: $("modal-rank"),
   modalBooyah: $("modal-booyah"),
   modalKills: $("modal-kills"),
@@ -109,6 +129,7 @@ const els = {
 
   btnCreateRoom: $("btn-create-room"),
   btnOpenJoin: $("btn-open-join"),
+  btnPlayTraining: $("btn-play-training"),
   btnPlaySolo: $("btn-play-solo"),
   sliderBotsHome: $("slider-bots-home"),
   labelBotsHome: $("label-bots-home"),
@@ -140,27 +161,32 @@ const els = {
 
   fullmapOverlay: $("fullmap-overlay"),
   btnCloseFullmap: $("btn-close-fullmap"),
+  btnCloseFullmapBottom: $("btn-close-fullmap-bottom"),
   btnFullmapHud: $("btn-fullmap-hud"),
   minimapWrap: $("minimap-wrap"),
 
   hudPoi: $("hud-poi"),
   hudZoneTimer: $("hud-zone-timer"),
+  hudAliveLbl: $("hud-alive-lbl"),
   hudAlive: $("hud-alive"),
   hudKills: $("hud-kills"),
   hudFpsPill: $("hud-fps-pill"),
   compassStrip: $("compass-strip"),
   streakBanner: $("streak-banner"),
+  quickchatToast: $("quickchat-toast"),
   zoneAlert: $("zone-alert"),
   airdropAlert: $("airdrop-alert"),
-  dropBanner: $("drop-banner"),
-  dropPhaseTitle: $("drop-phase-title"),
-  dropPhaseSub: $("drop-phase-sub"),
+  dropStatusPill: $("drop-status-pill"),
+  dropActionDock: $("drop-action-dock"),
   btnDropAction: $("btn-drop-action"),
+  btnDiveFast: $("btn-dive-fast"),
   altitudeBox: $("altitude-box"),
   altBarFill: $("alt-bar-fill"),
   altMeters: $("alt-meters"),
   altSpeed: $("alt-speed"),
   killFeed: $("kill-feed"),
+  btnQuickchatToggle: $("btn-quickchat-toggle"),
+  quickchatMenu: $("quickchat-menu"),
   btnFsHud: $("btn-fs-hud"),
   btnSettingsHud: $("btn-settings-hud"),
   btnTouchToggle: $("btn-touch-toggle"),
@@ -186,9 +212,11 @@ const els = {
   btnUseMedkit: $("btn-use-medkit"),
   btnUseGloo: $("btn-use-gloo"),
   btnUseGrenade: $("btn-use-grenade"),
+  btnUseSmoke: $("btn-use-smoke"),
   hudMedkits: $("hud-medkits"),
   hudGloo: $("hud-gloo"),
   hudGrenades: $("hud-grenades"),
+  hudSmokes: $("hud-smokes"),
   hudVestLv: $("hud-vest-lv"),
   hudArmorFill: $("hud-armor-fill"),
   hudArmorVal: $("hud-armor-val"),
@@ -211,53 +239,54 @@ const els = {
   endBadge: $("end-badge"),
   endTitle: $("end-title"),
   endSubtitle: $("end-subtitle"),
+  endMedals: $("end-medals"),
   statRank: $("stat-rank"),
   statKills: $("stat-kills"),
   statDamage: $("stat-damage"),
-  statTime: $("stat-time"),
+  statReward: $("stat-reward"),
   btnPlayAgain: $("btn-play-again"),
   btnBackLobby: $("btn-back-lobby"),
 };
 
-// ==================== PERSISTENT STATE & SETTINGS ====================
+// ==================== PERSISTENT STATE: SETTINGS, CAREER, COINS, ARMORY, MISSIONS ====================
 let settings = { ...DEFAULT_SETTINGS };
-try {
-  const s = JSON.parse(localStorage.getItem("albab_settings_v3") || "null");
-  if (s) settings = { ...settings, ...s };
-} catch (_e) {}
+try { const s = JSON.parse(localStorage.getItem("albab_settings_v4") || "null"); if (s) settings = { ...settings, ...s }; } catch (_e) {}
 
 let selectedSkin = parseInt(localStorage.getItem("albab_skin") || "0", 10) || 0;
-let career = { booyah: 0, kills: 0, matches: 0 };
-try {
-  const c = JSON.parse(localStorage.getItem("albab_career") || "null");
-  if (c) career = { ...career, ...c };
-} catch (_e) {}
+let career = { booyah: 0, kills: 0, matches: 0, xp: 0, coins: 250, claimed: [], ownedSkins: ["default"], equippedWeaponSkin: "default" };
+try { const c = JSON.parse(localStorage.getItem("albab_career_v4") || "null"); if (c) career = { ...career, ...c }; } catch (_e) {}
 
-let roomPlayers = [];
-let roomSquadMode = false;
-let rosterHeartbeat = null;
-let lastModeWasSolo = true;
+let roomPlayers = [], roomSquadMode = false, rosterHeartbeat = null, lastModeWasSolo = true;
 let touchEnabled = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
-let hitmarkerTimer = null, zoneAlertTimer = null, airdropTimer = null, streakTimer = null;
+let hitmarkerTimer = null, zoneAlertTimer = null, airdropTimer = null, streakTimer = null, qcTimer = null;
 
 els.inputName.value = localStorage.getItem("albab_name") || ("ALBAB_" + Math.floor(10 + Math.random() * 89));
-// On narrow phones, start hero detail card collapsed so the 3D hero stands 100% clear!
 if (window.innerWidth < 820) els.heroDetailCard.classList.add("hidden");
 
-// ==================== FULLSCREEN PRO MANAGER ====================
-function isFullscreen() {
-  return !!(document.fullscreenElement || document.webkitFullscreenElement);
+// Helper: bind instant tactile button handler for BOTH touchstart and click (zero double-trigger!)
+function bindTactileTap(el, fn) {
+  let lastTap = 0;
+  const run = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const now = performance.now();
+    if (now - lastTap < 220) return;
+    lastTap = now;
+    fn(e);
+  };
+  el.addEventListener("touchstart", run, { passive: false });
+  el.addEventListener("click", run);
 }
 
+// ==================== FULLSCREEN MANAGER ====================
+function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
 async function toggleFullscreen(forceEnter = false) {
   try {
     if (!isFullscreen()) {
       const el = document.documentElement;
       if (el.requestFullscreen) await el.requestFullscreen();
       else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-      if (settings.lockLandscape && screen.orientation && screen.orientation.lock) {
-        screen.orientation.lock("landscape").catch(() => {});
-      }
+      if (settings.lockLandscape && screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {});
     } else if (!forceEnter) {
       if (document.exitFullscreen) await document.exitFullscreen();
       else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
@@ -265,39 +294,31 @@ async function toggleFullscreen(forceEnter = false) {
   } catch (_e) {}
   syncFullscreenUI();
 }
-
 function syncFullscreenUI() {
   const fs = isFullscreen();
-  const icon = fs ? "🗗" : "⛶";
-  els.btnFsLobby.textContent = icon;
-  els.btnFsHud.textContent = icon;
-  els.btnFsOpening.textContent = fs ? "🗗 KELUAR FULL" : "⛶ FULLSCREEN";
+  els.btnFsLobby.textContent = fs ? "🗗" : "⛶";
+  els.btnFsHud.textContent = fs ? "🗗" : "⛶";
+  els.btnFsOpening.textContent = fs ? "🗗 KELUAR" : "⛶ FULLSCREEN";
   els.setBtnFullscreen.textContent = fs ? "🗗 KELUAR FULLSCREEN" : "⛶ AKTIFKAN";
 }
 document.addEventListener("fullscreenchange", syncFullscreenUI);
 document.addEventListener("webkitfullscreenchange", syncFullscreenUI);
 els.btnFsOpening.addEventListener("click", () => toggleFullscreen(false));
 els.btnFsLobby.addEventListener("click", () => toggleFullscreen(false));
-els.btnFsHud.addEventListener("click", (e) => { e.stopPropagation(); toggleFullscreen(false); });
+bindTactileTap(els.btnFsHud, () => toggleFullscreen(false));
 els.setBtnFullscreen.addEventListener("click", () => toggleFullscreen(false));
 
-// ==================== APPLY SETTINGS EVERYWHERE ====================
+// ==================== PRO SETTINGS ====================
 function saveAndApplySettings() {
-  localStorage.setItem("albab_settings_v3", JSON.stringify(settings));
+  localStorage.setItem("albab_settings_v4", JSON.stringify(settings));
   game.applySettings(settings);
   sound.setVolumes(settings.volMaster, settings.volSfx, settings.volBgm, settings.footstepsAudio);
-
-  // Touch scale & opacity
   document.documentElement.style.setProperty("--touch-scale", String(settings.touchScale / 100));
   document.documentElement.style.setProperty("--touch-alpha", String(settings.touchOpacity / 100));
   document.documentElement.style.setProperty("--ch-color", settings.crosshairColor);
-
-  // Crosshair style
   els.crosshair.classList.remove("style-dot", "style-circle");
   if (settings.crosshairStyle === "dot") els.crosshair.classList.add("style-dot");
   else if (settings.crosshairStyle === "circle") els.crosshair.classList.add("style-circle");
-
-  // FPS counter visibility
   els.hudFpsPill.classList.toggle("hidden", !settings.showFps);
   syncSettingsControlsUI();
 }
@@ -312,6 +333,7 @@ function syncSettingsControlsUI() {
   els.setInvertY.checked = !!settings.invertY;
   els.setAutoLoot.checked = !!settings.autoLoot;
   els.setAutoSprint.checked = !!settings.autoSprint;
+  els.setHaptics.checked = !!settings.haptics;
   els.setTouchScale.value = settings.touchScale; els.valTouchScale.textContent = `${settings.touchScale}%`;
   els.setTouchOpacity.value = settings.touchOpacity; els.valTouchOpacity.textContent = `${settings.touchOpacity}%`;
   els.setVolMaster.value = settings.volMaster; els.valVolMaster.textContent = `${settings.volMaster}%`;
@@ -319,9 +341,7 @@ function syncSettingsControlsUI() {
   els.setVolBgm.value = settings.volBgm; els.valVolBgm.textContent = `${settings.volBgm}%`;
   els.setFootsteps.checked = !!settings.footstepsAudio;
 
-  const markSeg = (container, val) => {
-    container.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.val === String(val)));
-  };
+  const markSeg = (c, v) => c.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.val === String(v)));
   markSeg(els.setQuality, settings.quality);
   markSeg(els.setFps, settings.fpsLimit);
   markSeg(els.setAimAssist, settings.aimAssist);
@@ -330,73 +350,145 @@ function syncSettingsControlsUI() {
   markSeg(els.setChColor, settings.crosshairColor);
 }
 
-// Settings modal tabs & listeners
 els.settingsTabs.addEventListener("click", (e) => {
-  const tab = e.target.closest(".stab");
-  if (!tab) return;
+  const tab = e.target.closest(".stab"); if (!tab) return;
   els.settingsTabs.querySelectorAll(".stab").forEach((b) => b.classList.toggle("active", b === tab));
   document.querySelectorAll(".settings-pane").forEach((p) => p.classList.toggle("hidden", p.id !== tab.dataset.tab));
 });
-
-function bindSeg(container, key, isInt = false) {
-  container.addEventListener("click", (e) => {
-    const btn = e.target.closest("button");
-    if (!btn) return;
-    settings[key] = isInt ? parseInt(btn.dataset.val, 10) : btn.dataset.val;
+function bindSeg(c, k, isInt = false) {
+  c.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    settings[k] = isInt ? parseInt(b.dataset.val, 10) : b.dataset.val;
     saveAndApplySettings();
   });
 }
-bindSeg(els.setQuality, "quality");
-bindSeg(els.setFps, "fpsLimit", true);
-bindSeg(els.setAimAssist, "aimAssist");
-bindSeg(els.setLeftFire, "leftFireMode");
-bindSeg(els.setChStyle, "crosshairStyle");
-bindSeg(els.setChColor, "crosshairColor");
-
+bindSeg(els.setQuality, "quality"); bindSeg(els.setFps, "fpsLimit", true);
+bindSeg(els.setAimAssist, "aimAssist"); bindSeg(els.setLeftFire, "leftFireMode");
+bindSeg(els.setChStyle, "crosshairStyle"); bindSeg(els.setChColor, "crosshairColor");
 els.setAutoFs.addEventListener("change", () => { settings.autoFullscreen = els.setAutoFs.checked; saveAndApplySettings(); });
 els.setShowFps.addEventListener("change", () => { settings.showFps = els.setShowFps.checked; saveAndApplySettings(); });
 els.setInvertY.addEventListener("change", () => { settings.invertY = els.setInvertY.checked; saveAndApplySettings(); });
 els.setAutoLoot.addEventListener("change", () => { settings.autoLoot = els.setAutoLoot.checked; saveAndApplySettings(); });
 els.setAutoSprint.addEventListener("change", () => { settings.autoSprint = els.setAutoSprint.checked; saveAndApplySettings(); });
+els.setHaptics.addEventListener("change", () => { settings.haptics = els.setHaptics.checked; saveAndApplySettings(); });
 els.setFootsteps.addEventListener("change", () => { settings.footstepsAudio = els.setFootsteps.checked; saveAndApplySettings(); });
-
 [
   [els.setFov, "fov"], [els.setSensGen, "sensGeneral"], [els.setSensAds, "sensAds"], [els.setSensSniper, "sensSniper"],
   [els.setTouchScale, "touchScale"], [els.setTouchOpacity, "touchOpacity"],
   [els.setVolMaster, "volMaster"], [els.setVolSfx, "volSfx"], [els.setVolBgm, "volBgm"],
-].forEach(([el, key]) => {
-  el.addEventListener("input", () => { settings[key] = parseInt(el.value, 10); saveAndApplySettings(); });
-});
-
-els.btnResetSettings.addEventListener("click", () => {
-  settings = { ...DEFAULT_SETTINGS };
-  saveAndApplySettings();
-});
-
+].forEach(([el, k]) => el.addEventListener("input", () => { settings[k] = parseInt(el.value, 10); saveAndApplySettings(); }));
+els.btnResetSettings.addEventListener("click", () => { settings = { ...DEFAULT_SETTINGS }; saveAndApplySettings(); });
 els.btnSettingsLobby.addEventListener("click", () => els.settingsModal.classList.remove("hidden"));
-els.btnSettingsHud.addEventListener("click", (e) => {
-  e.stopPropagation();
-  if (document.pointerLockElement) document.exitPointerLock();
-  els.settingsModal.classList.remove("hidden");
-});
+bindTactileTap(els.btnSettingsHud, () => { if (document.pointerLockElement) document.exitPointerLock(); els.settingsModal.classList.remove("hidden"); });
 
-// ==================== CAREER & PROFILE ====================
-function saveCareer() { localStorage.setItem("albab_career", JSON.stringify(career)); refreshProfileUI(); }
+// ==================== CAREER, MISSIONS & ARMORY ====================
+function saveCareer() {
+  localStorage.setItem("albab_career_v4", JSON.stringify(career));
+  refreshProfileUI();
+  renderMissions();
+  renderArmory();
+}
+
 function refreshProfileUI() {
   const name = els.inputName.value.trim() || "ALBAB_Player";
   const rank = getRankFromCareer(career);
+  const { level, pct } = getLevelFromXp(career.xp);
   els.lobbyPlayerName.textContent = name;
   els.lobbyAvatarLetter.textContent = name.charAt(0).toUpperCase();
+  els.lobbyLevelTag.textContent = `Lv.${level}`;
   els.lobbyRankBadge.textContent = rank;
+  els.lobbyCoins.textContent = career.coins;
   els.lobbyBooyahCount.textContent = `🏆 ${career.booyah}`;
-  els.lobbyKillCount.textContent = `💀 ${career.kills}`;
+  els.modalLevel.textContent = level;
+  els.modalXpPct.textContent = `${pct}%`;
+  els.modalXpFill.style.width = `${pct}%`;
   els.modalRank.textContent = rank;
   els.modalBooyah.textContent = career.booyah;
   els.modalKills.textContent = career.kills;
   els.modalMatches.textContent = career.matches;
+  els.missionsCoins.textContent = career.coins;
+  els.missionsLevel.textContent = `Lv.${level}`;
+  els.armoryCoins.textContent = career.coins;
 }
 
-// ==================== CINEMATIC ALBAB OPENING ====================
+function renderMissions() {
+  els.missionsList.innerHTML = "";
+  let claimable = false;
+  for (const m of DAILY_MISSIONS) {
+    const cur = Math.min(m.target, career[m.stat] || 0);
+    const done = cur >= m.target;
+    const claimed = career.claimed.includes(m.id);
+    if (done && !claimed) claimable = true;
+
+    const row = document.createElement("div");
+    row.className = "mission-item";
+    row.innerHTML = `
+      <div class="mission-info">
+        <strong>${m.title} (${cur}/${m.target})</strong>
+        <small>${m.desc} • +${m.rewardCoins} 🪙 +${m.rewardXp} XP</small>
+        <div class="m-prog-track"><div class="m-prog-fill" style="width:${(cur / m.target) * 100}%"></div></div>
+      </div>
+      <button class="mini-btn ${claimed ? "" : done ? "gold" : ""}" ${!done || claimed ? "disabled" : ""}>
+        ${claimed ? "✓ KLAIM" : done ? "KLAIM!" : "PROSES"}
+      </button>
+    `;
+    const btn = row.querySelector("button");
+    if (done && !claimed) {
+      btn.addEventListener("click", () => {
+        career.claimed.push(m.id);
+        career.coins += m.rewardCoins;
+        career.xp += m.rewardXp;
+        sound.playBooyah();
+        saveCareer();
+      });
+    }
+    els.missionsList.appendChild(row);
+  }
+  els.missionDot.classList.toggle("hidden", !claimable);
+}
+
+function renderArmory() {
+  els.armorySkinList.innerHTML = "";
+  for (const sk of WEAPON_SKINS) {
+    const owned = career.ownedSkins.includes(sk.id);
+    const eq = career.equippedWeaponSkin === sk.id;
+    const row = document.createElement("div");
+    row.className = "armory-item" + (eq ? " equipped" : "");
+    row.innerHTML = `
+      <div class="armory-swatch" style="background:${sk.swatch}"></div>
+      <div class="mission-info">
+        <strong>${sk.name}</strong>
+        <small>${owned ? "Sudah Dimiliki" : `Harga: ${sk.cost} 🪙`}</small>
+      </div>
+      <button class="mini-btn ${eq ? "accent" : owned ? "gold" : ""}">
+        ${eq ? "✓ DIPAKAI" : owned ? "PAKAI" : `BELI ${sk.cost}🪙`}
+      </button>
+    `;
+    row.querySelector("button").addEventListener("click", () => {
+      if (owned) {
+        career.equippedWeaponSkin = sk.id;
+        game.setWeaponSkin(sk.id);
+        sound.playReload();
+        saveCareer();
+      } else if (career.coins >= sk.cost) {
+        career.coins -= sk.cost;
+        career.ownedSkins.push(sk.id);
+        career.equippedWeaponSkin = sk.id;
+        game.setWeaponSkin(sk.id);
+        sound.playBooyah();
+        saveCareer();
+      } else {
+        sound.playUiTap();
+      }
+    });
+    els.armorySkinList.appendChild(row);
+  }
+}
+
+els.btnOpenMissions.addEventListener("click", () => { renderMissions(); els.missionsModal.classList.remove("hidden"); });
+els.btnOpenArmory.addEventListener("click", () => { renderArmory(); els.armoryModal.classList.remove("hidden"); });
+
+// ==================== OPENING SEQUENCE ====================
 function initOpeningSequence() {
   for (let i = 0; i < 28; i++) {
     const e = document.createElement("div");
@@ -407,12 +499,11 @@ function initOpeningSequence() {
     e.style.width = e.style.height = `${3 + Math.random() * 4}px`;
     els.openingEmbers.appendChild(e);
   }
-
   const stages = [
-    { pct: 25, text: "Memuat Pulau ALBAB 3D & Landmark..." },
-    { pct: 52, text: "Menyiapkan 6 Hero Skill & Emote..." },
-    { pct: 78, text: "Memuat Audio Multi-Channel & Airdrop..." },
-    { pct: 100, text: "ALBAB FIRE PRO Siap Dimainkan!" },
+    { pct: 26, text: "Memuat Pulau ALBAB 3D & Vegetasi..." },
+    { pct: 55, text: "Memuat 12 Senjata & 6 Karakter Realistis..." },
+    { pct: 82, text: "Menyiapkan Training Ground & Armory..." },
+    { pct: 100, text: "ALBAB FIRE ZONE Siap Dimainkan!" },
   ];
   let idx = 0;
   els.openingTip.textContent = OPENING_TIPS[Math.floor(Math.random() * OPENING_TIPS.length)];
@@ -430,7 +521,7 @@ function initOpeningSequence() {
       els.btnEnterArena.classList.remove("hidden");
       els.btnSkipOpening.classList.add("hidden");
     }
-  }, 380);
+  }, 360);
 
   function enterLobby() {
     clearInterval(stepTimer);
@@ -439,7 +530,7 @@ function initOpeningSequence() {
     setTimeout(() => { if (game.mode === "lobby") sound.startLobbyBgm(); }, 950);
     els.openingScreen.classList.add("fade-out");
     els.lobbyOverlay.classList.remove("hidden");
-    setTimeout(() => els.openingScreen.classList.add("hidden"), 620);
+    setTimeout(() => els.openingScreen.classList.add("hidden"), 580);
 
     const invite = new URLSearchParams(window.location.search).get("room");
     if (invite) {
@@ -453,6 +544,19 @@ function initOpeningSequence() {
   els.btnSkipOpening.addEventListener("click", enterLobby);
 }
 
+// ==================== QUICK-CHAT MENU ====================
+QUICK_CHATS.forEach((txt) => {
+  const b = document.createElement("button");
+  b.className = "qc-opt";
+  b.textContent = txt;
+  bindTactileTap(b, () => {
+    game.sendQuickChat(txt);
+    els.quickchatMenu.classList.add("hidden");
+  });
+  els.quickchatMenu.appendChild(b);
+});
+bindTactileTap(els.btnQuickchatToggle, () => els.quickchatMenu.classList.toggle("hidden"));
+
 // ==================== COMPASS & HUD CALLBACKS ====================
 const COMPASS_LABELS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 function formatCompass(deg) {
@@ -463,7 +567,7 @@ function formatCompass(deg) {
 const net = new NetworkManager();
 
 const uiCallbacks = {
-  onMatchStarted(aliveCount, hero) {
+  onMatchStarted(aliveCount, hero, isTraining = false) {
     sound.stopLobbyBgm();
     if (settings.autoFullscreen) toggleFullscreen(true);
     els.lobbyOverlay.classList.add("hidden");
@@ -472,8 +576,10 @@ const uiCallbacks = {
     els.endOverlay.classList.add("hidden");
     els.spectateBar.classList.add("hidden");
     els.fullmapOverlay.classList.add("hidden");
+    els.quickchatMenu.classList.add("hidden");
     els.hud.classList.remove("hidden");
     els.killFeed.innerHTML = "";
+    els.hudAliveLbl.textContent = isTraining ? "TARGET" : "HIDUP";
     els.hudAlive.textContent = aliveCount;
     els.hudKills.textContent = "0";
     if (hero) els.hudSkillIcon.textContent = hero.skill.icon;
@@ -488,9 +594,8 @@ const uiCallbacks = {
     els.compassStrip.textContent = formatCompass(d.compassDeg);
     els.hudFpsPill.textContent = `${d.fps} FPS`;
 
-    const mins = Math.floor(d.zoneTimer / 60);
-    const secs = String(d.zoneTimer % 60).padStart(2, "0");
-    els.hudZoneTimer.textContent = `${d.zoneShrinking ? "SUSUT" : "Z" + d.zonePhase} • ${mins}:${secs}`;
+    const mins = Math.floor(d.zoneTimer / 60), secs = String(d.zoneTimer % 60).padStart(2, "0");
+    els.hudZoneTimer.textContent = d.isTraining ? "LATIHAN" : `${d.zoneShrinking ? "SUSUT" : "Z" + d.zonePhase} • ${mins}:${secs}`;
 
     els.hudHpVal.textContent = d.hp;
     els.hudHpFill.style.width = `${Math.max(0, Math.min(100, (d.hp / (d.maxHp || 200)) * 100))}%`;
@@ -498,11 +603,11 @@ const uiCallbacks = {
     els.hudArmorFill.style.width = `${Math.max(0, Math.min(100, d.armor))}%`;
     els.hudVestLv.textContent = `Lv.${d.vestLv}`;
 
-    els.hudMedkits.textContent = d.inventory.medkits;
-    els.hudGloo.textContent = d.inventory.glooCount;
-    els.hudGrenades.textContent = d.inventory.grenades;
+    els.hudMedkits.textContent = d.isTraining ? "∞" : d.inventory.medkits;
+    els.hudGloo.textContent = d.isTraining ? "∞" : d.inventory.glooCount;
+    els.hudGrenades.textContent = d.isTraining ? "∞" : d.inventory.grenades;
+    els.hudSmokes.textContent = d.isTraining ? "∞" : d.inventory.smokes;
 
-    // Active Hero Skill button state
     if (d.skillState) {
       els.btnUseSkill.classList.toggle("active", d.skillState.active);
       els.btnUseSkill.classList.toggle("ready", !d.skillState.active && d.skillState.cooldown <= 0);
@@ -513,7 +618,6 @@ const uiCallbacks = {
       els.skillVignette.style.opacity = d.skillState.active ? "0.7" : "0";
     }
 
-    // Left fire button mode (always / ads / off)
     if (touchEnabled) {
       const showLeft = settings.leftFireMode === "always" || (settings.leftFireMode === "ads" && d.ads);
       els.touchFireLeft.classList.toggle("hidden", !showLeft);
@@ -523,42 +627,42 @@ const uiCallbacks = {
       const s = d.inventory.slots[i];
       const el = els.wslots[i];
       el.classList.toggle("active", d.inventory.activeSlot === i);
-      const catEl = el.querySelector(".ws-cat");
-      const nameEl = el.querySelector(".ws-name");
-      const ammoEl = el.querySelector(".ws-ammo");
+      const catEl = el.querySelector(".ws-cat"), nameEl = el.querySelector(".ws-name"), ammoEl = el.querySelector(".ws-ammo");
       if (s) {
         const w = WEAPONS[s.id];
-        catEl.textContent = w.category;
-        nameEl.textContent = w.name;
-        ammoEl.textContent = (d.reloadState.active && d.inventory.activeSlot === i)
-          ? "RELOAD..." : `${s.ammo}/${w.infiniteReserve ? "∞" : s.reserve}`;
-      } else {
-        catEl.textContent = i === 0 ? "UTAMA" : "KEDUA";
-        nameEl.textContent = "KOSONG";
-        ammoEl.textContent = "--";
-      }
+        catEl.textContent = w.category; nameEl.textContent = w.name;
+        ammoEl.textContent = w.isMelee ? "MELEE" : (d.reloadState.active && d.inventory.activeSlot === i) ? "RELOAD..." : `${s.ammo}/${w.infiniteReserve || d.isTraining ? "∞" : s.reserve}`;
+      } else { catEl.textContent = i === 0 ? "UTAMA" : "KEDUA"; nameEl.textContent = "KOSONG"; ammoEl.textContent = "--"; }
     }
 
+    // FIXED DEDICATED TACTILE DROP & PARACHUTE DOCK
     if (d.state === "in_plane") {
-      els.dropBanner.classList.remove("hidden");
-      els.dropPhaseTitle.textContent = "✈️ PESAWAT ALBAB-01 MELINTASI PULAU";
-      els.dropPhaseSub.innerHTML = "Ketuk <b>TERJUN</b> atau tekan <b>SPASI</b> kapan saja!";
-      els.btnDropAction.textContent = "🪂 TERJUN SEKARANG";
+      els.dropStatusPill.textContent = "✈️ PESAWAT ALBAB-01 • Pilih lokasi mendarat";
+      els.dropStatusPill.classList.remove("hidden");
+      els.dropActionDock.classList.remove("hidden");
+      els.btnDropAction.classList.remove("hidden");
+      els.btnDropAction.textContent = "🪂 TERJUN DARI PESAWAT!";
+      els.btnDiveFast.classList.add("hidden");
       els.altitudeBox.classList.remove("hidden");
       els.crosshair.classList.add("hidden");
     } else if (d.state === "skydiving") {
-      els.dropBanner.classList.remove("hidden");
-      els.dropPhaseTitle.textContent = "💨 TERJUN BEBAS — PULAU ALBAB";
-      els.dropPhaseSub.innerHTML = "Arahkan mendarat • Ketuk untuk buka parasut!";
-      els.btnDropAction.textContent = "🪂 BUKA PARASUT ALBAB";
+      els.dropStatusPill.textContent = "💨 TERJUN BEBAS • Ketuk tombol untuk buka parasut";
+      els.dropStatusPill.classList.remove("hidden");
+      els.dropActionDock.classList.remove("hidden");
+      els.btnDropAction.classList.remove("hidden");
+      els.btnDropAction.textContent = "🪂 BUKA PARASUT SEKARANG!";
+      els.btnDiveFast.classList.remove("hidden");
       els.altitudeBox.classList.remove("hidden");
       els.crosshair.classList.add("hidden");
     } else if (d.state === "parachuting") {
-      els.dropBanner.classList.add("hidden");
+      els.dropStatusPill.textContent = "✓ PARASUT ALBAB TERBUKA • Arahkan pendaratan";
+      els.dropStatusPill.classList.remove("hidden");
+      els.dropActionDock.classList.add("hidden");
       els.altitudeBox.classList.remove("hidden");
       els.crosshair.classList.add("hidden");
     } else {
-      els.dropBanner.classList.add("hidden");
+      els.dropStatusPill.classList.add("hidden");
+      els.dropActionDock.classList.add("hidden");
       els.altitudeBox.classList.add("hidden");
       els.crosshair.classList.toggle("hidden", d.state === "dead" || d.state === "driving");
     }
@@ -575,12 +679,9 @@ const uiCallbacks = {
     } else els.healBarWrap.classList.add("hidden");
 
     const chSize = d.ads ? 18 : Math.round(28 + d.spreadBloom * 500);
-    els.crosshair.style.width = `${chSize}px`;
-    els.crosshair.style.height = `${chSize}px`;
-
+    els.crosshair.style.width = `${chSize}px`; els.crosshair.style.height = `${chSize}px`;
     els.damageVignette.style.opacity = String(Math.min(1, d.damageFlash));
     els.zoneVignette.style.opacity = d.outsideZone ? "0.85" : "0";
-
     if (d.damageArc && d.damageArc.timer > 0) {
       els.damageArc.classList.remove("hidden");
       els.damageArc.style.transform = `rotate(${d.damageArc.angleDeg}deg)`;
@@ -603,71 +704,74 @@ const uiCallbacks = {
     else if (item.type === "vest") lbl = `🛡️ Vest Lv.${item.level}`;
     else if (item.type === "gloo") lbl = "🧊 Gloo Wall x2";
     else if (item.type === "grenade") lbl = "💣 Granat x2";
+    else if (item.type === "smoke") lbl = "💨 Smoke x2";
     els.btnLootAction.textContent = lbl;
     els.btnLootAction.classList.remove("hidden");
   },
   showHitmarker(isHead) {
-    els.hitmarker.classList.remove("hidden");
-    els.hitmarker.classList.toggle("headshot", !!isHead);
-    clearTimeout(hitmarkerTimer);
-    hitmarkerTimer = setTimeout(() => els.hitmarker.classList.add("hidden"), 130);
+    els.hitmarker.classList.remove("hidden"); els.hitmarker.classList.toggle("headshot", !!isHead);
+    clearTimeout(hitmarkerTimer); hitmarkerTimer = setTimeout(() => els.hitmarker.classList.add("hidden"), 130);
   },
   spawnDamageNumber(x, y, dmg, isHead) {
     const el = document.createElement("div");
     el.className = "dmg-pop" + (isHead ? " hs" : "");
     el.textContent = isHead ? `${dmg}!` : `${dmg}`;
-    el.style.left = `${x + (Math.random() - 0.5) * 18}px`;
-    el.style.top = `${y - 10}px`;
-    els.damageNumbers.appendChild(el);
-    setTimeout(() => el.remove(), 660);
+    el.style.left = `${x + (Math.random() - 0.5) * 18}px`; el.style.top = `${y - 10}px`;
+    els.damageNumbers.appendChild(el); setTimeout(() => el.remove(), 660);
   },
   pushKillFeed(killer, victim, wep, isHead) {
-    const row = document.createElement("div");
-    row.className = "kf-item";
+    const row = document.createElement("div"); row.className = "kf-item";
     const wepLabel = wep === "ZONE" ? "☠ ZONA" : `[${wep}]`;
     row.innerHTML = `<span>${escapeHtml(killer)}</span><span class="kf-wep">${wepLabel}</span><span>${escapeHtml(victim)}</span>${isHead ? '<span class="kf-hs">🎯HS</span>' : ""}`;
-    els.killFeed.prepend(row);
-    while (els.killFeed.children.length > 4) els.killFeed.lastChild.remove();
+    els.killFeed.prepend(row); while (els.killFeed.children.length > 4) els.killFeed.lastChild.remove();
     setTimeout(() => row.remove(), 7500);
   },
+  showQuickChat(name, text) {
+    els.quickchatToast.textContent = `${name}: ${text}`;
+    els.quickchatToast.classList.remove("hidden");
+    clearTimeout(qcTimer); qcTimer = setTimeout(() => els.quickchatToast.classList.add("hidden"), 3400);
+  },
   flashStreak(text) {
-    els.streakBanner.textContent = text;
-    els.streakBanner.classList.remove("hidden");
-    clearTimeout(streakTimer);
-    streakTimer = setTimeout(() => els.streakBanner.classList.add("hidden"), 2800);
+    els.streakBanner.textContent = text; els.streakBanner.classList.remove("hidden");
+    clearTimeout(streakTimer); streakTimer = setTimeout(() => els.streakBanner.classList.add("hidden"), 2600);
   },
   flashZoneAlert(text) {
-    els.zoneAlert.textContent = text;
-    els.zoneAlert.classList.remove("hidden");
-    clearTimeout(zoneAlertTimer);
-    zoneAlertTimer = setTimeout(() => els.zoneAlert.classList.add("hidden"), 4200);
+    els.zoneAlert.textContent = text; els.zoneAlert.classList.remove("hidden");
+    clearTimeout(zoneAlertTimer); zoneAlertTimer = setTimeout(() => els.zoneAlert.classList.add("hidden"), 4200);
   },
   flashAirdropAlert(text) {
-    els.airdropAlert.textContent = text;
-    els.airdropAlert.classList.remove("hidden");
-    clearTimeout(airdropTimer);
-    airdropTimer = setTimeout(() => els.airdropAlert.classList.add("hidden"), 4800);
+    els.airdropAlert.textContent = text; els.airdropAlert.classList.remove("hidden");
+    clearTimeout(airdropTimer); airdropTimer = setTimeout(() => els.airdropAlert.classList.add("hidden"), 4800);
   },
   showSpectate(name) { els.spectateTarget.textContent = name; els.spectateBar.classList.remove("hidden"); },
-  showMatchEnd({ isWin, rank, kills, damage, timeSec, winnerName }) {
-    career.matches++; career.kills += kills; if (isWin) career.booyah++;
+  showMatchEnd({ isWin, rank, kills, headshots, damage, timeSec, winnerName }) {
+    const earnedCoins = (isWin ? 150 : 40) + kills * 25;
+    const earnedXp = (isWin ? 180 : 60) + kills * 30;
+    career.matches++; career.kills += kills; career.coins += earnedCoins; career.xp += earnedXp;
+    if (isWin) career.booyah++;
     saveCareer();
-    els.spectateBar.classList.add("hidden");
-    els.scopeOverlay.classList.add("hidden");
-    els.fullmapOverlay.classList.add("hidden");
-    els.skillVignette.style.opacity = "0";
+
+    els.spectateBar.classList.add("hidden"); els.scopeOverlay.classList.add("hidden");
+    els.fullmapOverlay.classList.add("hidden"); els.skillVignette.style.opacity = "0";
     els.endOverlay.classList.remove("hidden");
 
     els.endTitle.textContent = isWin ? "ALBAB BOOYAH!" : "TERELIMINASI";
     els.endTitle.classList.toggle("lost", !isWin);
-    els.endBadge.textContent = isWin ? "🏆 JUARA PERTAMA PULAU ALBAB" : `PERINGKAT #${rank}`;
-    els.endSubtitle.textContent = isWin
-      ? "Luar biasa! Kamu menguasai Pulau ALBAB!"
-      : winnerName ? `Pemenang match: ${winnerName}` : "Coba lagi di pertandingan berikutnya!";
+    els.endBadge.textContent = isWin ? "🏆 JUARA ALBAB FIRE ZONE" : `PERINGKAT #${rank}`;
+    els.endSubtitle.textContent = isWin ? "Luar biasa! Kamu menguasai Pulau ALBAB!" : winnerName ? `Pemenang: ${winnerName}` : "Terus berlatih di Training Ground!";
+
+    // MVP Medal Badges
+    const medals = [];
+    if (isWin) medals.push("🏆 ALBAB MVP");
+    if (headshots >= 2) medals.push("🎯 SHARPSHOOTER");
+    if (kills >= 4) medals.push("🔥 BERSERKER");
+    if (timeSec >= 120) medals.push("🛡️ SURVIVOR");
+    els.endMedals.innerHTML = medals.map((m) => `<span class="medal-pill">${m}</span>`).join("");
+
     els.statRank.textContent = `#${rank}`;
     els.statKills.textContent = kills;
     els.statDamage.textContent = damage;
-    els.statTime.textContent = `${Math.floor(timeSec / 60)}:${String(timeSec % 60).padStart(2, "0")}`;
+    els.statReward.textContent = `+${earnedCoins} 🪙`;
     els.btnPlayAgain.classList.toggle("hidden", !lastModeWasSolo && !net.isHost);
   },
 };
@@ -678,103 +782,80 @@ function escapeHtml(str) {
 
 const game = new BattleRoyaleGame(els.canvas, els.minimap, els.fullmapCanvas, net, uiCallbacks);
 game.setLocalProfile(els.inputName.value, selectedSkin);
+game.setWeaponSkin(career.equippedWeaponSkin || "default");
 saveAndApplySettings();
 refreshProfileUI();
+renderMissions();
+renderArmory();
 initOpeningSequence();
 
 // ==================== LOBBY 360° ROTATION & HERO LOADOUT ====================
 let lobbyDragX = null;
 els.canvas.addEventListener("pointerdown", (e) => { if (game.mode === "lobby") lobbyDragX = e.clientX; });
-window.addEventListener("pointermove", (e) => {
-  if (game.mode === "lobby" && lobbyDragX !== null) { game.rotateLobbyHero(e.clientX - lobbyDragX); lobbyDragX = e.clientX; }
-});
+window.addEventListener("pointermove", (e) => { if (game.mode === "lobby" && lobbyDragX !== null) { game.rotateLobbyHero(e.clientX - lobbyDragX); lobbyDragX = e.clientX; } });
 window.addEventListener("pointerup", () => { lobbyDragX = null; });
 
 function renderHeroSelection() {
   const hero = SKINS[selectedSkin % SKINS.length] || SKINS[0];
   els.heroSkinTitle.textContent = hero.name;
   els.heroRoleSub.textContent = `${hero.role} — Geser 360°`;
-  els.hdcRole.textContent = hero.role;
-  els.hdcName.textContent = hero.name;
-  els.hdcLore.textContent = hero.lore;
-  els.hdcSkillIcon.textContent = hero.skill.icon;
-  els.hdcSkillName.textContent = hero.skill.name;
+  els.hdcRole.textContent = hero.role; els.hdcName.textContent = hero.name; els.hdcLore.textContent = hero.lore;
+  els.hdcSkillIcon.textContent = hero.skill.icon; els.hdcSkillName.textContent = hero.skill.name;
   els.hdcSkillCd.textContent = `Skill Aktif [V] • CD ${hero.skill.cooldown} dtk`;
-  els.hdcSkillDesc.textContent = hero.skill.desc;
-  els.hdcPassiveText.textContent = hero.passive;
-  els.hsHp.style.width = `${hero.stats.hp}%`;
-  els.hsSpd.style.width = `${hero.stats.speed}%`;
-  els.hsArm.style.width = `${hero.stats.armor}%`;
-  els.hsPwr.style.width = `${hero.stats.power}%`;
-  els.skinSelector.querySelectorAll(".skin-pill").forEach((btn) => {
-    btn.classList.toggle("active", parseInt(btn.dataset.skin, 10) === selectedSkin);
-  });
+  els.hdcSkillDesc.textContent = hero.skill.desc; els.hdcPassiveText.textContent = hero.passive;
+  els.hsHp.style.width = `${hero.stats.hp}%`; els.hsSpd.style.width = `${hero.stats.speed}%`;
+  els.hsArm.style.width = `${hero.stats.armor}%`; els.hsPwr.style.width = `${hero.stats.power}%`;
+  els.skinSelector.querySelectorAll(".skin-pill").forEach((b) => b.classList.toggle("active", parseInt(b.dataset.skin, 10) === selectedSkin));
 }
 renderHeroSelection();
 
 els.skinSelector.addEventListener("click", (e) => {
-  const btn = e.target.closest(".skin-pill");
-  if (!btn) return;
+  const btn = e.target.closest(".skin-pill"); if (!btn) return;
   sound.ensureContext(); sound.playPickup();
   selectedSkin = parseInt(btn.dataset.skin, 10);
   localStorage.setItem("albab_skin", String(selectedSkin));
-  renderHeroSelection();
-  game.setLocalProfile(els.inputName.value, selectedSkin);
+  renderHeroSelection(); game.setLocalProfile(els.inputName.value, selectedSkin);
 });
-
 els.lobbyWeaponPicker.addEventListener("click", (e) => {
-  const btn = e.target.closest(".wchip");
-  if (!btn) return;
+  const btn = e.target.closest(".wchip"); if (!btn) return;
   sound.ensureContext(); sound.playReload();
   els.lobbyWeaponPicker.querySelectorAll(".wchip").forEach((b) => b.classList.toggle("active", b === btn));
   game.setLobbyWeapon(btn.dataset.wep);
 });
-
 els.btnEmoteSalute.addEventListener("click", () => { sound.ensureContext(); game.triggerLobbyEmote("salute"); });
 els.btnEmoteJump.addEventListener("click", () => { sound.ensureContext(); game.triggerLobbyEmote("jump"); });
 els.btnToggleHeroCard.addEventListener("click", () => els.heroDetailCard.classList.toggle("hidden"));
 els.btnCloseHeroCard.addEventListener("click", () => els.heroDetailCard.classList.add("hidden"));
-
-els.btnOpenProfile.addEventListener("click", () => els.profileModal.classList.remove("hidden"));
+els.btnOpenProfile.addEventListener("click", () => { refreshProfileUI(); els.profileModal.classList.remove("hidden"); });
 els.btnOpenJoin.addEventListener("click", () => els.joinModal.classList.remove("hidden"));
 els.btnControlsHelp.addEventListener("click", () => els.helpModal.classList.remove("hidden"));
 document.querySelectorAll("[data-close]").forEach((btn) => btn.addEventListener("click", () => $(btn.dataset.close)?.classList.add("hidden")));
 
 els.inputName.addEventListener("input", () => {
   const val = els.inputName.value.trim() || "ALBAB_Player";
-  localStorage.setItem("albab_name", val);
-  game.setLocalProfile(val, selectedSkin);
-  refreshProfileUI();
+  localStorage.setItem("albab_name", val); game.setLocalProfile(val, selectedSkin); refreshProfileUI();
 });
 els.sliderBotsHome.addEventListener("input", () => { els.labelBotsHome.textContent = els.sliderBotsHome.value; });
 els.sliderBotsRoom.addEventListener("input", () => { els.labelBotsRoom.textContent = els.sliderBotsRoom.value; });
 
-// ==================== MULTIPLAYER ROOM + SQUAD + CHAT ====================
+// ==================== MULTIPLAYER ROOM ====================
 function appendChat(name, text) {
-  const div = document.createElement("div");
-  div.className = "chat-msg";
+  const div = document.createElement("div"); div.className = "chat-msg";
   div.innerHTML = `<strong>${escapeHtml(name)}:</strong>${escapeHtml(text)}`;
-  els.roomChatLog.appendChild(div);
-  els.roomChatLog.scrollTop = els.roomChatLog.scrollHeight;
+  els.roomChatLog.appendChild(div); els.roomChatLog.scrollTop = els.roomChatLog.scrollHeight;
 }
 function renderRoster() {
-  els.rosterCount.textContent = String(roomPlayers.length);
-  els.rosterList.innerHTML = "";
+  els.rosterCount.textContent = String(roomPlayers.length); els.rosterList.innerHTML = "";
   for (const p of roomPlayers) {
     const sk = SKINS[p.skin % SKINS.length] || SKINS[0];
     const hex = "#" + sk.primary.toString(16).padStart(6, "0");
-    const item = document.createElement("div");
-    item.className = "roster-item";
+    const item = document.createElement("div"); item.className = "roster-item";
     item.innerHTML = `<div><span class="roster-dot" style="background:${hex}"></span>${escapeHtml(p.name)} ${p.id === net.playerId ? "(Kamu)" : ""}</div><span style="font-size:10.5px;color:${p.isHost ? "#ffb800" : "#88f7a8"}">${p.isHost ? "HOST" : "SIAP"}</span>`;
     els.rosterList.appendChild(item);
   }
 }
 function broadcastRoster() { if (net.isHost && net.connected) net.broadcast({ t: "roster", players: roomPlayers, squad: roomSquadMode }); }
-
-net.onStatus = (status, text) => {
-  els.roomConnStatus.textContent = text;
-  els.roomConnStatus.classList.toggle("warn", status !== "connected");
-};
+net.onStatus = (status, text) => { els.roomConnStatus.textContent = text; els.roomConnStatus.classList.toggle("warn", status !== "connected"); };
 net.onMessage = (msg) => {
   if (msg.t === "join" && net.isHost) {
     if (game.mode === "match") return;
@@ -787,11 +868,7 @@ net.onMessage = (msg) => {
   if (msg.t === "leave" && net.isHost) { roomPlayers = roomPlayers.filter((p) => p.id !== msg.id); renderRoster(); broadcastRoster(); return; }
   if (msg.t === "roster" && !net.isHost) {
     roomPlayers = msg.players || []; roomSquadMode = !!msg.squad;
-    if (roomPlayers.some((p) => p.id === net.playerId)) {
-      net.stopJoinRetry();
-      els.roomConnStatus.textContent = `Terhubung • Mode: ${roomSquadMode ? "SQUAD 1 TIM" : "SOLO FFA"}`;
-      els.roomConnStatus.classList.remove("warn");
-    }
+    if (roomPlayers.some((p) => p.id === net.playerId)) { net.stopJoinRetry(); els.roomConnStatus.textContent = `Terhubung • Mode: ${roomSquadMode ? "SQUAD 1 TIM" : "SOLO FFA"}`; els.roomConnStatus.classList.remove("warn"); }
     renderRoster(); return;
   }
   if (msg.t === "chat") { appendChat(msg.name, msg.text); if (net.isHost) net.broadcast(msg); return; }
@@ -801,16 +878,12 @@ net.onMessage = (msg) => {
 
 function enterRoomModal(code, isHost) {
   els.joinModal.classList.add("hidden"); els.roomModal.classList.remove("hidden");
-  els.roomCodeText.textContent = code;
-  els.roleBadge.textContent = isHost ? "HOST" : "PEMAIN";
-  els.hostControls.classList.toggle("hidden", !isHost);
-  els.btnStartMatch.classList.toggle("hidden", !isHost);
-  els.clientWaitBox.classList.toggle("hidden", isHost);
-  els.roomChatLog.innerHTML = "";
+  els.roomCodeText.textContent = code; els.roleBadge.textContent = isHost ? "HOST" : "PEMAIN";
+  els.hostControls.classList.toggle("hidden", !isHost); els.btnStartMatch.classList.toggle("hidden", !isHost);
+  els.clientWaitBox.classList.toggle("hidden", isHost); els.roomChatLog.innerHTML = "";
   appendChat("ALBAB", `Room ${code} siap! Bagikan Link WA untuk mabar.`);
   const me = { id: net.playerId, name: game.localName, skin: selectedSkin, isHost };
-  roomPlayers = [me]; renderRoster();
-  net.connect(code, isHost, me);
+  roomPlayers = [me]; renderRoster(); net.connect(code, isHost, me);
   clearInterval(rosterHeartbeat);
   if (isHost) rosterHeartbeat = setInterval(() => { if (game.mode === "lobby") broadcastRoster(); }, 2000);
 }
@@ -826,7 +899,6 @@ els.btnJoinRoom.addEventListener("click", () => {
 els.btnLeaveRoom.addEventListener("click", leaveRoom);
 els.btnModeFfa.addEventListener("click", () => { roomSquadMode = false; els.btnModeFfa.classList.add("active"); els.btnModeSquad.classList.remove("active"); broadcastRoster(); });
 els.btnModeSquad.addEventListener("click", () => { roomSquadMode = true; els.btnModeSquad.classList.add("active"); els.btnModeFfa.classList.remove("active"); broadcastRoster(); });
-
 function sendChatMsg() {
   const txt = els.inputChat.value.trim(); if (!txt) return;
   els.inputChat.value = ""; appendChat(game.localName, txt);
@@ -835,16 +907,8 @@ function sendChatMsg() {
 }
 els.btnSendChat.addEventListener("click", sendChatMsg);
 els.inputChat.addEventListener("keydown", (e) => { if (e.key === "Enter") sendChatMsg(); });
-
-els.btnCopyCode.addEventListener("click", () => {
-  navigator.clipboard?.writeText(net.roomCode || "").catch(() => {});
-  els.btnCopyCode.textContent = "✓ Tersalin!"; setTimeout(() => (els.btnCopyCode.textContent = "📋 Salin Kode"), 1500);
-});
-els.btnCopyLink.addEventListener("click", () => {
-  const url = `${location.origin}${location.pathname}?room=${encodeURIComponent(net.roomCode || "")}`;
-  navigator.clipboard?.writeText(url).catch(() => {});
-  els.btnCopyLink.textContent = "✓ Link WA Tersalin!"; setTimeout(() => (els.btnCopyLink.textContent = "🔗 Salin Link WA"), 1800);
-});
+els.btnCopyCode.addEventListener("click", () => { navigator.clipboard?.writeText(net.roomCode || "").catch(() => {}); els.btnCopyCode.textContent = "✓ Tersalin!"; setTimeout(() => (els.btnCopyCode.textContent = "📋 Salin Kode"), 1500); });
+els.btnCopyLink.addEventListener("click", () => { const url = `${location.origin}${location.pathname}?room=${encodeURIComponent(net.roomCode || "")}`; navigator.clipboard?.writeText(url).catch(() => {}); els.btnCopyLink.textContent = "✓ Link WA Tersalin!"; setTimeout(() => (els.btnCopyLink.textContent = "🔗 Salin Link WA"), 1800); });
 
 function startHostOnlineMatch() {
   const botCount = parseInt(els.sliderBotsRoom.value, 10) || 0;
@@ -861,52 +925,54 @@ function startSoloOfflineMatch() {
   game.startMatch(game.buildMatchConfig([me], botCount, false), true);
 }
 els.btnPlaySolo.addEventListener("click", () => { sound.ensureContext(); startSoloOfflineMatch(); });
-els.btnPlayAgain.addEventListener("click", () => {
-  sound.ensureContext();
-  if (lastModeWasSolo) startSoloOfflineMatch(); else if (net.isHost) startHostOnlineMatch();
-});
+els.btnPlayTraining.addEventListener("click", () => { sound.ensureContext(); lastModeWasSolo = true; game.startTrainingGround(); });
+els.btnPlayAgain.addEventListener("click", () => { sound.ensureContext(); if (lastModeWasSolo) startSoloOfflineMatch(); else if (net.isHost) startHostOnlineMatch(); });
 
 function goBackToLobby() {
   els.hud.classList.add("hidden"); els.endOverlay.classList.add("hidden");
   els.spectateBar.classList.add("hidden"); els.scopeOverlay.classList.add("hidden");
   els.fullmapOverlay.classList.add("hidden"); els.skillVignette.style.opacity = "0";
   els.lobbyOverlay.classList.remove("hidden");
-  game.returnToLobby();
-  sound.startLobbyBgm();
+  game.returnToLobby(); sound.startLobbyBgm();
 }
 els.btnBackLobby.addEventListener("click", goBackToLobby);
-els.btnExitMatch.addEventListener("click", goBackToLobby);
-els.btnSpectateLobby.addEventListener("click", goBackToLobby);
-els.btnSpectateNext.addEventListener("click", () => game.cycleSpectate());
+bindTactileTap(els.btnExitMatch, goBackToLobby);
+bindTactileTap(els.btnSpectateLobby, goBackToLobby);
+bindTactileTap(els.btnSpectateNext, () => game.cycleSpectate());
 
+// ==================== FIXED FULLSCREEN MAP OPEN / CLOSE (TOP, BOTTOM, BACKDROP & KEY!) ====================
+function closeFullMap() {
+  game.fullMapOpen = false;
+  els.fullmapOverlay.classList.add("hidden");
+  sound.playUiTap();
+}
 function toggleFullMap() {
   if (game.mode !== "match") return;
   game.fullMapOpen = !game.fullMapOpen;
   els.fullmapOverlay.classList.toggle("hidden", !game.fullMapOpen);
   if (game.fullMapOpen && document.pointerLockElement) document.exitPointerLock();
+  sound.playUiTap();
 }
-els.minimapWrap.addEventListener("click", (e) => { e.stopPropagation(); toggleFullMap(); });
-els.btnFullmapHud.addEventListener("click", (e) => { e.stopPropagation(); toggleFullMap(); });
-els.btnCloseFullmap.addEventListener("click", () => { game.fullMapOpen = false; els.fullmapOverlay.classList.add("hidden"); });
+bindTactileTap(els.minimapWrap, toggleFullMap);
+bindTactileTap(els.btnFullmapHud, toggleFullMap);
+bindTactileTap(els.btnCloseFullmap, closeFullMap);
+bindTactileTap(els.btnCloseFullmapBottom, closeFullMap);
+els.fullmapOverlay.addEventListener("click", (e) => { if (e.target === els.fullmapOverlay) closeFullMap(); });
 
-els.btnSoundLobby.addEventListener("click", () => {
-  const m = sound.toggleMute();
-  els.btnSoundLobby.textContent = m ? "🔇" : "🔊";
-});
+els.btnSoundLobby.addEventListener("click", () => { const m = sound.toggleMute(); els.btnSoundLobby.textContent = m ? "🔇" : "🔊"; });
 
-// ==================== SENSITIVITY HELPER ====================
+// ==================== SENSITIVITY & PC CONTROLS ====================
 function getLookSensitivity(isTouch) {
   const slot = game.inventory.slots[game.inventory.activeSlot];
   const w = slot ? WEAPONS[slot.id] : null;
   let pct = settings.sensGeneral;
   if (game.input.ads) pct = (w && w.isSniper) ? settings.sensSniper : settings.sensAds;
-  const base = isTouch ? 0.0052 : 0.0024;
-  return base * (pct / 100);
+  return (isTouch ? 0.0052 : 0.0024) * (pct / 100);
 }
 
-// ==================== PC KEYBOARD & MOUSE ====================
 document.addEventListener("keydown", (e) => {
   if (game.mode !== "match") return;
+  if (e.code === "Escape" && game.fullMapOpen) { closeFullMap(); return; }
   if (document.activeElement && document.activeElement.tagName === "INPUT") return;
   game.keys[e.code] = true;
   if (e.code === "Space") {
@@ -923,6 +989,7 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "KeyH") game.startHeal();
   if (e.code === "KeyG") game.deployGlooWall();
   if (e.code === "KeyQ") game.throwGrenade();
+  if (e.code === "KeyX") game.throwSmoke();
   if (e.code === "KeyE") game.tryPickupNearby(true);
   if (e.code === "KeyM") toggleFullMap();
   if (e.code === "KeyC") game.input.crouch = !game.input.crouch;
@@ -943,44 +1010,46 @@ document.addEventListener("pointerlockchange", () => {
 });
 document.addEventListener("mousemove", (e) => {
   if (game.mode !== "match" || !game.pointerLocked) return;
-  const sens = getLookSensitivity(false);
-  const ySign = settings.invertY ? -1 : 1;
+  const sens = getLookSensitivity(false), ySign = settings.invertY ? -1 : 1;
   game.camYaw -= e.movementX * sens;
   game.camPitch = Math.max(-0.95, Math.min(1.15, game.camPitch + e.movementY * sens * ySign));
 });
-document.addEventListener("mousedown", (e) => {
-  if (game.mode !== "match" || !game.pointerLocked) return;
-  if (e.button === 0) game.input.fire = true;
-  if (e.button === 2) game.input.ads = true;
-});
-document.addEventListener("mouseup", (e) => {
-  if (e.button === 0) game.input.fire = false;
-  if (e.button === 2) game.input.ads = false;
-});
+document.addEventListener("mousedown", (e) => { if (game.mode !== "match" || !game.pointerLocked) return; if (e.button === 0) game.input.fire = true; if (e.button === 2) game.input.ads = true; });
+document.addEventListener("mouseup", (e) => { if (e.button === 0) game.input.fire = false; if (e.button === 2) game.input.ads = false; });
 document.addEventListener("contextmenu", (e) => { if (game.mode === "match") e.preventDefault(); });
 
-els.btnDropAction.addEventListener("click", (e) => { e.stopPropagation(); sound.ensureContext(); game.triggerDropAction(); });
-els.btnVehicleAction.addEventListener("click", (e) => { e.stopPropagation(); game.toggleVehicle(); });
-els.btnLootAction.addEventListener("click", (e) => { e.stopPropagation(); game.tryPickupNearby(true); });
-els.btnUseSkill.addEventListener("click", (e) => { e.stopPropagation(); game.activateHeroSkill(); });
-els.btnUseMedkit.addEventListener("click", (e) => { e.stopPropagation(); game.startHeal(); });
-els.btnUseGloo.addEventListener("click", (e) => { e.stopPropagation(); game.deployGlooWall(); });
-els.btnUseGrenade.addEventListener("click", (e) => { e.stopPropagation(); game.throwGrenade(); });
-els.wslots.forEach((slotEl, idx) => slotEl.addEventListener("click", (e) => { e.stopPropagation(); game.switchWeaponSlot(idx); }));
+// ==================== FIXED TACTILE PARACHUTE, DIVE & HUD ACTION BUTTONS ====================
+bindTactileTap(els.btnDropAction, () => { sound.ensureContext(); game.triggerDropAction(); });
+const startDive = (e) => { e.preventDefault(); e.stopPropagation(); game.input.diveFast = true; els.btnDiveFast.classList.add("diving"); sound.playUiTap(); };
+const stopDive = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } game.input.diveFast = false; els.btnDiveFast.classList.remove("diving"); };
+els.btnDiveFast.addEventListener("touchstart", startDive, { passive: false });
+els.btnDiveFast.addEventListener("touchend", stopDive, { passive: false });
+els.btnDiveFast.addEventListener("touchcancel", stopDive);
+els.btnDiveFast.addEventListener("mousedown", startDive);
+els.btnDiveFast.addEventListener("mouseup", stopDive);
+els.btnDiveFast.addEventListener("mouseleave", stopDive);
+
+bindTactileTap(els.btnVehicleAction, () => game.toggleVehicle());
+bindTactileTap(els.btnLootAction, () => game.tryPickupNearby(true));
+bindTactileTap(els.btnUseSkill, () => game.activateHeroSkill());
+bindTactileTap(els.btnUseMedkit, () => game.startHeal());
+bindTactileTap(els.btnUseGloo, () => game.deployGlooWall());
+bindTactileTap(els.btnUseGrenade, () => game.throwGrenade());
+bindTactileTap(els.btnUseSmoke, () => game.throwSmoke());
+els.wslots.forEach((slotEl, idx) => bindTactileTap(slotEl, () => game.switchWeaponSlot(idx)));
 
 // ==================== MOBILE TOUCH CONTROLS ====================
 function updateTouchVisibility() {
   els.touchControls.classList.toggle("hidden", !touchEnabled || game.mode !== "match");
   if (touchEnabled) els.pointerLockHint.classList.add("hidden");
 }
-els.btnTouchToggle.addEventListener("click", (e) => { e.stopPropagation(); touchEnabled = !touchEnabled; updateTouchVisibility(); });
+bindTactileTap(els.btnTouchToggle, () => { touchEnabled = !touchEnabled; updateTouchVisibility(); });
 
 let joyTouchId = null, joyCenter = { x: 0, y: 0 };
 const JOY_MAX = 40;
 els.touchJoyZone.addEventListener("touchstart", (e) => {
   if (joyTouchId !== null) return;
-  const t = e.changedTouches[0];
-  joyTouchId = t.identifier;
+  const t = e.changedTouches[0]; joyTouchId = t.identifier;
   const rect = els.touchJoyBase.getBoundingClientRect();
   joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   updateJoy(t.clientX, t.clientY);
@@ -1001,8 +1070,7 @@ function updateJoy(cx, cy) {
   const dist = Math.hypot(dx, dy);
   if (dist > JOY_MAX) { dx = (dx / dist) * JOY_MAX; dy = (dy / dist) * JOY_MAX; }
   els.touchJoyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-  game.input.moveX = dx / JOY_MAX;
-  game.input.moveZ = dy / JOY_MAX;
+  game.input.moveX = dx / JOY_MAX; game.input.moveZ = dy / JOY_MAX;
   game.input.sprint = settings.autoSprint && dist > JOY_MAX * 0.85 && dy < -14;
 }
 
@@ -1017,8 +1085,7 @@ els.touchLookZone.addEventListener("touchmove", (e) => {
     e.preventDefault();
     const dx = t.clientX - lastLook.x, dy = t.clientY - lastLook.y;
     lastLook = { x: t.clientX, y: t.clientY };
-    const sens = getLookSensitivity(true);
-    const ySign = settings.invertY ? -1 : 1;
+    const sens = getLookSensitivity(true), ySign = settings.invertY ? -1 : 1;
     game.camYaw -= dx * sens;
     game.camPitch = Math.max(-0.95, Math.min(1.15, game.camPitch + dy * sens * ySign));
   }
@@ -1028,23 +1095,21 @@ els.touchLookZone.addEventListener("touchend", resetLook);
 els.touchLookZone.addEventListener("touchcancel", resetLook);
 
 function bindHoldBtn(el, onDown, onUp) {
-  el.addEventListener("touchstart", (e) => { e.preventDefault(); sound.ensureContext(); onDown(); }, { passive: false });
-  el.addEventListener("touchend", (e) => { e.preventDefault(); onUp(); }, { passive: false });
+  el.addEventListener("touchstart", (e) => { e.preventDefault(); e.stopPropagation(); sound.ensureContext(); onDown(); }, { passive: false });
+  el.addEventListener("touchend", (e) => { e.preventDefault(); e.stopPropagation(); onUp(); }, { passive: false });
   el.addEventListener("touchcancel", onUp);
 }
 bindHoldBtn(els.touchFireLeft, () => (game.input.fire = true), () => (game.input.fire = false));
 bindHoldBtn(els.touchFireRight, () => (game.input.fire = true), () => (game.input.fire = false));
 
-els.touchAds.addEventListener("touchstart", (e) => {
-  e.preventDefault();
+bindTactileTap(els.touchAds, () => {
   game.input.ads = !game.input.ads;
-  els.touchAds.style.borderColor = game.input.ads ? "#ffb800" : "rgba(255,255,255,0.35)";
-}, { passive: false });
-els.touchJump.addEventListener("touchstart", (e) => {
-  e.preventDefault();
+  els.touchAds.style.borderColor = game.input.ads ? "#ffb800" : "rgba(255,255,255,0.38)";
+});
+bindTactileTap(els.touchJump, () => {
   const p = game.getLocalPlayer();
   if (p && (p.state === "in_plane" || p.state === "skydiving")) game.triggerDropAction();
   else game.input.jump = true;
-}, { passive: false });
-els.touchCrouch.addEventListener("touchstart", (e) => { e.preventDefault(); game.input.crouch = !game.input.crouch; }, { passive: false });
-els.touchReload.addEventListener("touchstart", (e) => { e.preventDefault(); game.startReload(); }, { passive: false });
+});
+bindTactileTap(els.touchCrouch, () => { game.input.crouch = !game.input.crouch; });
+bindTactileTap(els.touchReload, () => game.startReload());

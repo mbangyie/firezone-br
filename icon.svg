@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1a120b"/>
+      <stop offset="50%" stop-color="#101728"/>
+      <stop offset="100%" stop-color="#070a12"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff0a6"/>
+      <stop offset="50%" stop-color="#ffb800"/>
+      <stop offset="100%" stop-color="#ff4800"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="206" fill="none" stroke="url(#gold)" stroke-width="14" stroke-dasharray="140 24"/>
+  <polygon points="256,74 416,190 364,414 148,414 96,190" fill="#171f33" stroke="url(#gold)" stroke-width="12"/>
+  <text x="256" y="248" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="92" fill="url(#gold)" letter-spacing="4">ALBAB</text>
+  <text x="256" y="316" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="44" fill="#ffffff" letter-spacing="6">FIRE ZONE</text>
+  <rect x="166" y="346" width="180" height="8" rx="4" fill="#00e5ff"/>
+</svg>

@@ -40,6 +40,7 @@ export class IslandMap {
     this._rockInsts = [];
     this._pineInsts = [];
     this._palmInsts = [];
+    this._grassInsts = [];
     this._cloudInsts = [];
 
     this._buildSkyAndLights();
@@ -474,14 +475,24 @@ export class IslandMap {
       this._addBoxCollider(tx - tr, tx + tr, ty, ty + 3.6 * scale, tz - tr, tz + tr);
     }
 
-    // Open-field loot spawns
-    for (let i = 0; i < 40; i++) {
+    // Open-field loot spawns & lush instanced grass tufts across hills
+    for (let i = 0; i < 42; i++) {
       const ang = rng() * Math.PI * 2;
       const rad = 14 + rng() * (MAP_RADIUS - 55);
       const lx = Math.cos(ang) * rad;
       const lz = Math.sin(ang) * rad;
       const ly = getTerrainHeight(lx, lz);
       if (ly > 1.5) this.lootSpawns.push({ x: lx, y: ly + 0.4, z: lz });
+    }
+    for (let i = 0; i < 180; i++) {
+      const ang = rng() * Math.PI * 2;
+      const rad = 10 + Math.sqrt(rng()) * (MAP_RADIUS - 44);
+      const gx = Math.cos(ang) * rad;
+      const gz = Math.sin(ang) * rad;
+      const gy = getTerrainHeight(gx, gz);
+      if (gy > 1.8 && gy < 12.2) {
+        this._grassInsts.push({ x: gx, y: gy + 0.28, z: gz, s: 0.7 + rng() * 0.85, rotY: rng() * Math.PI });
+      }
     }
   }
 
@@ -618,6 +629,22 @@ export class IslandMap {
         dummy.updateMatrix(); imPL.setMatrixAt(i, dummy.matrix);
       });
       this.group.add(imPT, imPL);
+    }
+
+    if (this._grassInsts.length > 0) {
+      const imG = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(0.45, 0.7, 4),
+        new THREE.MeshLambertMaterial({ color: 0x4ca338, flatShading: true }),
+        this._grassInsts.length
+      );
+      this._grassInsts.forEach((g, i) => {
+        dummy.position.set(g.x, g.y, g.z);
+        dummy.rotation.set(0, g.rotY, 0);
+        dummy.scale.set(g.s * 1.25, g.s, g.s * 1.25);
+        dummy.updateMatrix();
+        imG.setMatrixAt(i, dummy.matrix);
+      });
+      this.group.add(imG);
     }
 
     if (this._cloudInsts.length > 0) {

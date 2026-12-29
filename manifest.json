@@ -1,0 +1,19 @@
+{
+  "name": "ALBAB FIRE ZONE — 3D Battle Royale",
+  "short_name": "ALBAB FIRE ZONE",
+  "description": "Game 3D Battle Royale online multiplayer profesional: terjun parasut, 12 senjata, 6 hero skill, airdrop, buggy, gloo wall, dan mode squad.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#090d16",
+  "theme_color": "#ffb800",
+  "categories": ["games", "action"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

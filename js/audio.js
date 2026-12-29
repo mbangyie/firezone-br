@@ -196,12 +196,15 @@ class SoundEngine {
     const gain = ctx.createGain();
 
     let dur = 0.14, freq = 1200, q = 1.0, punch = 140;
-    if (weaponId === "MP40") { dur = 0.085; freq = 1850; punch = 195; }
-    else if (weaponId === "AK47") { dur = 0.18; freq = 920; punch = 115; }
+    if (weaponId === "KATANA") { this.playKatanaSlash(); return; }
+    if (weaponId === "MP40" || weaponId === "P90") { dur = 0.082; freq = 1900; punch = 198; }
+    else if (weaponId === "UMP") { dur = 0.1; freq = 1520; punch = 165; }
+    else if (weaponId === "AK47") { dur = 0.18; freq = 900; punch = 112; }
     else if (weaponId === "SCAR") { dur = 0.12; freq = 1450; punch = 160; }
     else if (weaponId === "GROZA") { dur = 0.11; freq = 1680; q = 1.3; punch = 175; }
-    else if (weaponId === "M1887") { dur = 0.31; freq = 560; q = 0.7; punch = 88; }
+    else if (weaponId === "M1887" || weaponId === "M1014") { dur = 0.31; freq = 560; q = 0.7; punch = 88; }
     else if (weaponId === "AWM") { dur = 0.42; freq = 800; q = 0.6; punch = 68; }
+    else if (weaponId === "DEAGLE") { dur = 0.22; freq = 1050; q = 0.9; punch = 105; }
     else if (weaponId === "USP") { dur = 0.1; freq = 2150; punch = 225; }
 
     filter.type = "bandpass";
@@ -419,6 +422,37 @@ class SoundEngine {
     const f = ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 1800;
     const g = ctx.createGain(); g.gain.setValueAtTime(0.28, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
     n.connect(f); f.connect(g); g.connect(this.sfxGain); n.start(now); n.stop(now + 0.28);
+  }
+
+  playKatanaSlash() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+    const n = ctx.createBufferSource(); n.buffer = this.noiseBuffer;
+    const f = ctx.createBiquadFilter(); f.type = "bandpass";
+    f.frequency.setValueAtTime(2400, now); f.frequency.exponentialRampToValueAtTime(520, now + 0.18);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.32, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    n.connect(f); f.connect(g); g.connect(this.sfxGain); n.start(now); n.stop(now + 0.21);
+  }
+
+  playSmokeHiss() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+    const n = ctx.createBufferSource(); n.buffer = this.noiseBuffer;
+    const f = ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 1400;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.22, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+    n.connect(f); f.connect(g); g.connect(this.sfxGain); n.start(now); n.stop(now + 0.92);
+  }
+
+  playUiTap() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(760, now); o.frequency.exponentialRampToValueAtTime(1140, now + 0.05);
+    g.gain.setValueAtTime(0.14, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    o.connect(g); g.connect(this.sfxGain); o.start(now); o.stop(now + 0.065);
   }
 
   playBooyah() {

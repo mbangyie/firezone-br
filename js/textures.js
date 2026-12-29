@@ -215,7 +215,7 @@ export function getTextures() {
     ctx.fillRect(0, 0, s, s);
   });
 
-  // 11. ALBAB Parachute Canopy Texture
+  // 11. ALBAB FIRE ZONE Parachute Canopy Texture
   const parachuteTex = makeCanvasTex(256, (ctx, s) => {
     const g = ctx.createLinearGradient(0, 0, s, 0);
     g.addColorStop(0, "#ff4d00");
@@ -223,13 +223,16 @@ export function getTextures() {
     g.addColorStop(1, "#ff4d00");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, s, s);
-    ctx.fillStyle = "#121622";
-    ctx.fillRect(0, s * 0.34, s, s * 0.32);
+    ctx.fillStyle = "#101624";
+    ctx.fillRect(0, s * 0.3, s, s * 0.4);
     ctx.fillStyle = "#ffe066";
-    ctx.font = "900 44px sans-serif";
+    ctx.font = "900 40px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("ALBAB", s / 2, s / 2);
+    ctx.fillText("ALBAB", s / 2, s / 2 - 14);
+    ctx.fillStyle = "#00e5ff";
+    ctx.font = "900 22px sans-serif";
+    ctx.fillText("FIRE ZONE", s / 2, s / 2 + 22);
   });
 
   // 12. Clock Tower face
@@ -249,28 +252,28 @@ export function getTextures() {
     ctx.stroke();
   });
 
-  // 13. ALBAB Helipad / Lobby Emblem floor texture
+  // 13. ALBAB FIRE ZONE Helipad / Lobby Emblem floor texture
   const padTex = makeCanvasTex(256, (ctx, s) => {
-    ctx.fillStyle = "#1f293b";
+    ctx.fillStyle = "#182133";
     ctx.fillRect(0, 0, s, s);
     ctx.strokeStyle = "#ffb800";
     ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.arc(s / 2, s / 2, s * 0.43, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = "rgba(0,229,255,0.6)";
+    ctx.strokeStyle = "rgba(0,229,255,0.68)";
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.arc(s / 2, s / 2, s * 0.35, 0, Math.PI * 2);
     ctx.stroke();
     ctx.fillStyle = "#ffd042";
-    ctx.font = "900 40px sans-serif";
+    ctx.font = "900 38px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("ALBAB", s / 2, s / 2 - 10);
+    ctx.fillText("ALBAB", s / 2, s / 2 - 14);
     ctx.fillStyle = "#00e5ff";
-    ctx.font = "900 18px sans-serif";
-    ctx.fillText("FIRE", s / 2, s / 2 + 26);
+    ctx.font = "900 20px sans-serif";
+    ctx.fillText("FIRE ZONE", s / 2, s / 2 + 24);
   });
 
   cached = {
