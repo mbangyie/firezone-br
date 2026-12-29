@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FIREZONE BR — 3D Battle Royale Online</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="./vendor/mqtt.min.js"></script>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+  </div>
+
+  <!-- SNIPER SCOPE OVERLAY -->
+  <div id="scope-overlay" class="hidden">
+    <div class="scope-ring">
+      <div class="scope-line-h"></div>
+      <div class="scope-line-v"></div>
+      <div class="scope-dot"></div>
+    </div>
+  </div>
+
+  <!-- DAMAGE VIGNETTE & ZONE TINT -->
+  <div id="damage-vignette"></div>
+  <div id="zone-vignette"></div>
+
+  <!-- LOBBY / MAIN MENU OVERLAY -->
+  <div id="lobby-overlay">
+    <div class="lobby-header">
+      <div class="brand">
+        <span class="brand-badge">3D BATTLE ROYALE</span>
+        <h1>FIRE<span>ZONE</span> BR</h1>
+      </div>
+      <div class="header-actions">
+        <button id="btn-sound-lobby" class="icon-btn" title="Suara">🔊</button>
+        <button id="btn-controls-help" class="icon-btn" title="Kontrol">🎮 Kontrol</button>
+      </div>
+    </div>
+
+    <div class="lobby-grid">
+      <!-- LEFT PANEL: PROFILE & SKIN -->
+      <div class="panel profile-panel">
+        <div class="panel-title">PROFIL SURVIVOR</div>
+        <label class="field-label" for="input-name">NAMA PEMAIN</label>
+        <input id="input-name" type="text" maxlength="14" placeholder="Survivor" autocomplete="off" />
+
+        <div class="field-label" style="margin-top:14px;">KARAKTER / SKIN</div>
+        <div class="skin-grid" id="skin-selector">
+          <button class="skin-card active" data-skin="0">
+            <span class="skin-swatch" style="background:linear-gradient(135deg,#ff6a00,#222);"></span>
+            <span>BLAZE</span>
+          </button>
+          <button class="skin-card" data-skin="1">
+            <span class="skin-swatch" style="background:linear-gradient(135deg,#00d4ff,#152538);"></span>
+            <span>CYBER</span>
+          </button>
+          <button class="skin-card" data-skin="2">
+            <span class="skin-swatch" style="background:linear-gradient(135deg,#27c93f,#1d3320);"></span>
+            <span>VIPER</span>
+          </button>
+          <button class="skin-card" data-skin="3">
+            <span class="skin-swatch" style="background:linear-gradient(135deg,#e040fb,#23152e);"></span>
+            <span>SHADOW</span>
+          </button>
+        </div>
+
+        <div class="map-info-card">
+          <div class="map-badge">PULAU BERMUDA LOW-POLY</div>
+          <p>Terjun dari pesawat, loot senjata (M4A1, MP40, M1887, AWM), pasang Gloo Wall, dan bertahan hingga <strong>BOOYAH!</strong></p>
+        </div>
+      </div>
+
+      <!-- RIGHT PANEL: MULTIPLAYER ROOM / PLAY -->
+      <div class="panel play-panel">
+        <!-- HOME MODE TABS -->
+        <div id="menu-home">
+          <div class="panel-title">MODE PERTANDINGAN</div>
+
+          <button id="btn-create-room" class="btn-primary btn-glow">
+            <span class="btn-main-text">🔥 BUAT ROOM MABAR ONLINE</span>
+            <span class="btn-sub-text">Undang teman pakai kode room atau link WA</span>
+          </button>
+
+          <div class="join-box">
+            <input id="input-room-code" type="text" maxlength="6" placeholder="KODE ROOM (cth: FZ482)" autocomplete="off" />
+            <button id="btn-join-room" class="btn-secondary">GABUNG</button>
+          </div>
+
+          <div class="divider"><span>ATAU</span></div>
+
+          <button id="btn-play-solo" class="btn-outline">
+            <span>🎯 MAIN SOLO VS BOT (INSTAN)</span>
+          </button>
+
+          <div class="bot-setting-row">
+            <label for="slider-bots-home">Jumlah Bot AI: <strong id="label-bots-home">11</strong></label>
+            <input id="slider-bots-home" type="range" min="1" max="15" value="11" />
+          </div>
+
+          <div id="lobby-status-msg" class="status-msg hidden"></div>
+        </div>
+
+        <!-- ACTIVE ROOM LOBBY -->
+        <div id="menu-room" class="hidden">
+          <div class="room-top">
+            <div>
+              <div class="panel-title" style="margin-bottom:4px;">ROOM MABAR ONLINE</div>
+              <div class="room-code-display">
+                <span id="room-code-text">-----</span>
+                <button id="btn-copy-code" class="mini-btn">Salin Kode</button>
+                <button id="btn-copy-link" class="mini-btn accent">🔗 Salin Link</button>
+              </div>
+            </div>
+            <button id="btn-leave-room" class="mini-btn danger">Keluar</button>
+          </div>
+
+          <div class="connection-pill" id="room-conn-status">Menghubungkan server...</div>
+
+          <div class="roster-header">
+            <span>PEMAIN DI ROOM (<span id="roster-count">1</span>/16)</span>
+            <span id="role-badge" class="role-badge">HOST</span>
+          </div>
+          <div id="roster-list" class="roster-list"></div>
+
+          <div id="host-controls">
+            <div class="bot-setting-row">
+              <label for="slider-bots-room">Tambah Bot AI: <strong id="label-bots-room">10</strong></label>
+              <input id="slider-bots-room" type="range" min="0" max="15" value="10" />
+            </div>
+            <button id="btn-start-match" class="btn-primary btn-glow">
+              <span class="btn-main-text">✈️ MULAI PERTANDINGAN</span>
+              <span class="btn-sub-text">Semua pemain naik pesawat & terjun parasut!</span>
+            </button>
+          </div>
+
+          <div id="client-wait-box" class="wait-box hidden">
+            Menunggu <strong>HOST</strong> memulai pertandingan...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTROLS HELP MODAL -->
+  <div id="help-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>KONTROL PERMAINAN</h2>
+        <button id="btn-close-help" class="icon-btn">✕</button>
+      </div>
+      <div class="controls-columns">
+        <div>
+          <h3>💻 PC / LAPTOP</h3>
+          <ul>
+            <li><b>W A S D</b> : Bergerak / Arahkan Parasut</li>
+            <li><b>Mouse</b> : Bidik & Putar Kamera</li>
+            <li><b>Klik Kiri</b> : Tembak</li>
+            <li><b>Klik Kanan</b> : Scope / Bidik Tajam (ADS)</li>
+            <li><b>Spasi</b> : Lompat / Terjun & Buka Parasut</li>
+            <li><b>Shift / C</b> : Lari Cepat / Jongkok</li>
+            <li><b>R</b> : Reload Peluru</li>
+            <li><b>1 / 2 / 3</b> : Ganti Senjata</li>
+            <li><b>E</b> : Ambil Item (Auto-loot aktif)</li>
+            <li><b>H</b> : Gunakan Medkit (+75 HP)</li>
+            <li><b>G</b> : Pasang Gloo Wall (Perisai)</li>
+          </ul>
+        </div>
+        <div>
+          <h3>📱 HP / LAYAR SENTUH</h3>
+          <ul>
+            <li><b>Joystick Kiri</b> : Jalan & Arahkan Parasut</li>
+            <li><b>Geser Layar Kanan</b> : Bidik & Kamera</li>
+            <li><b>Tombol Tembak</b> : Tembak (kiri & kanan)</li>
+            <li><b>Tombol Scope</b> : Zoom / Bidik</li>
+            <li><b>Tombol LOMPAT</b> : Terjun dari Pesawat / Parasut</li>
+            <li><b>Tombol Medkit & Gloo</b> : Heal & Pasang Tembok</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hidden">
+    <!-- TOP LEFT: MINIMAP -->
+    <div id="minimap-wrap">
+      <canvas id="minimap-canvas" width="160" height="160"></canvas>
+      <div class="minimap-footer">
+        <span id="hud-poi">BERMUDA</span>
+        <span id="hud-zone-timer">ZONA 1 • 0:45</span>
+      </div>
+    </div>
+
+    <!-- TOP CENTER: ZONE BANNER & PLANE/PARACHUTE PROMPT -->
+    <div id="top-banners">
+      <div id="zone-alert" class="banner-alert hidden">ZONA AMAN MULAI MENYUSUT!</div>
+      <div id="drop-banner" class="drop-banner hidden">
+        <div id="drop-phase-title">✈️ PESAWAT MELINTASI PULAU</div>
+        <div id="drop-phase-sub">Tekan <b>SPASI</b> atau <b>F</b> untuk TERJUN!</div>
+        <button id="btn-drop-action" class="btn-drop-tap">🪂 TERJUN SEKARANG</button>
+      </div>
+    </div>
+
+    <!-- TOP RIGHT: ALIVE, KILLS, KILL FEED -->
+    <div id="top-right-hud">
+      <div class="stat-pills">
+        <div class="stat-pill"><span class="pill-lbl">HIDUP</span><strong id="hud-alive">16</strong></div>
+        <div class="stat-pill kills"><span class="pill-lbl">KILL</span><strong id="hud-kills">0</strong></div>
+        <button id="btn-sound-hud" class="mini-hud-btn" title="Mute/Unmute">🔊</button>
+        <button id="btn-touch-toggle" class="mini-hud-btn" title="Mode Tombol HP">📱</button>
+        <button id="btn-exit-match" class="mini-hud-btn danger" title="Keluar ke Lobby">✕</button>
+      </div>
+      <div id="kill-feed"></div>
+    </div>
+
+    <!-- ALTITUDE GAUGE (RIGHT SIDE DURING DROP) -->
+    <div id="altitude-box" class="hidden">
+      <div class="alt-label">ALT</div>
+      <div class="alt-bar-track"><div id="alt-bar-fill"></div></div>
+      <div id="alt-meters">145m</div>
+      <div id="alt-speed">0 km/j</div>
+    </div>
+
+    <!-- CENTER CROSSHAIR & HITMARKER -->
+    <div id="crosshair">
+      <div class="ch-line ch-top"></div>
+      <div class="ch-line ch-bottom"></div>
+      <div class="ch-line ch-left"></div>
+      <div class="ch-line ch-right"></div>
+      <div class="ch-dot"></div>
+    </div>
+    <div id="hitmarker" class="hidden"></div>
+    <div id="damage-numbers"></div>
+
+    <!-- INTERACT / LOOT / HEAL / CLICK-TO-AIM PROMPT -->
+    <div id="center-prompts">
+      <div id="pointer-lock-hint" class="prompt-pill hidden">🖱️ Klik layar untuk mengunci bidikan (ESC untuk kursor)</div>
+      <div id="loot-prompt" class="prompt-pill loot hidden">[E] Ambil Item</div>
+      <div id="heal-bar-wrap" class="hidden">
+        <div class="heal-label">MENGGUNAKAN MEDKIT...</div>
+        <div class="heal-track"><div id="heal-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- SPECTATE BANNER -->
+    <div id="spectate-bar" class="hidden">
+      <span>👁️ MENONTON: <strong id="spectate-target">-</strong></span>
+      <button id="btn-spectate-next" class="mini-btn">Ganti Pemain</button>
+      <button id="btn-spectate-lobby" class="mini-btn danger">Ke Lobby</button>
+    </div>
+
+    <!-- BOTTOM CENTER: HP, ARMOR, ITEMS, WEAPONS -->
+    <div id="bottom-hud">
+      <div class="consumables-row">
+        <button id="btn-use-medkit" class="consumable-btn" title="Medkit [H]">
+          <span class="c-key">H</span>
+          <span class="c-icon">➕</span>
+          <span class="c-count" id="hud-medkits">1</span>
+        </button>
+        <button id="btn-use-gloo" class="consumable-btn gloo" title="Gloo Wall [G]">
+          <span class="c-key">G</span>
+          <span class="c-icon">🧊</span>
+          <span class="c-count" id="hud-gloo">2</span>
+        </button>
+      </div>
+
+      <div class="bars-wrap">
+        <div class="bar-row armor-row">
+          <span class="bar-tag">🛡️ <span id="hud-vest-lv">Lv.0</span></span>
+          <div class="bar-track"><div id="hud-armor-fill" style="width:0%"></div></div>
+          <span class="bar-num" id="hud-armor-val">0</span>
+        </div>
+        <div class="bar-row hp-row">
+          <span class="bar-tag">HP</span>
+          <div class="bar-track"><div id="hud-hp-fill" style="width:100%"></div></div>
+          <span class="bar-num"><span id="hud-hp-val">200</span>/200</span>
+        </div>
+      </div>
+
+      <div class="weapons-row">
+        <div class="weapon-slot active" data-slot="0" id="wslot-0">
+          <span class="ws-num">1</span>
+          <span class="ws-name">M4A1</span>
+          <span class="ws-ammo">30/90</span>
+        </div>
+        <div class="weapon-slot" data-slot="1" id="wslot-1">
+          <span class="ws-num">2</span>
+          <span class="ws-name">KOSONG</span>
+          <span class="ws-ammo">--</span>
+        </div>
+        <div class="weapon-slot" data-slot="2" id="wslot-2">
+          <span class="ws-num">3</span>
+          <span class="ws-name">USP</span>
+          <span class="ws-ammo">15/∞</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOBILE / TOUCH CONTROLS -->
+    <div id="touch-controls" class="hidden">
+      <div id="touch-joy-zone">
+        <div id="touch-joy-base">
+          <div id="touch-joy-knob"></div>
+        </div>
+      </div>
+      <div id="touch-look-zone"></div>
+      <button id="touch-fire-left" class="touch-btn fire-btn left-fire">🔥</button>
+      <div class="touch-right-cluster">
+        <button id="touch-fire-right" class="touch-btn fire-btn main-fire">🔥</button>
+        <button id="touch-ads" class="touch-btn small-btn ads-btn">🎯</button>
+        <button id="touch-jump" class="touch-btn small-btn jump-btn">⬆️</button>
+        <button id="touch-crouch" class="touch-btn small-btn crouch-btn">⬇️</button>
+        <button id="touch-reload" class="touch-btn small-btn reload-btn">🔄</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MATCH END / BOOYAH OVERLAY -->
+  <div id="end-overlay" class="hidden">
+    <div class="end-card">
+      <div id="end-badge" class="end-badge">PERTANDINGAN SELESAI</div>
+      <h1 id="end-title" class="end-title">BOOYAH!</h1>
+      <p id="end-subtitle" class="end-subtitle">Kamu bertahan sampai akhir!</p>
+
+      <div class="end-stats-grid">
+        <div class="end-stat"><span class="es-lbl">PERINGKAT</span><strong id="stat-rank">#1</strong></div>
+        <div class="end-stat"><span class="es-lbl">ELIMINASI</span><strong id="stat-kills">0</strong></div>
+        <div class="end-stat"><span class="es-lbl">DAMAGE</span><strong id="stat-damage">0</strong></div>
+        <div class="end-stat"><span class="es-lbl">BERTAHAN</span><strong id="stat-time">0:00</strong></div>
+      </div>
+
+      <div class="end-actions">
+        <button id="btn-play-again" class="btn-primary btn-glow">🔥 MAIN LAGI</button>
+        <button id="btn-back-lobby" class="btn-secondary">KEMBALI KE LOBBY</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
