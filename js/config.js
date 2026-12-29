@@ -34,8 +34,8 @@ export const DEFAULT_SETTINGS = {
   crosshairColor: "#ffffff",
   haptics: true,
   volMaster: 85,
-  volSfx: 90,
-  volBgm: 55,
+  volSfx: 92,
+  volBgm: 68,
   footstepsAudio: true,
 };
 
@@ -56,6 +56,8 @@ export const SCOPE_ORDER = ["1x", "2x", "4x", "8x"];
 
 export const DEFAULT_HUD_LAYOUT = {
   joy:       { x: 11, y: 78, scale: 100, opacity: 90, label: "Joystick" },
+  gloo:      { x: 24, y: 78, scale: 100, opacity: 92, label: "Gloo Wall" },
+  medkit:    { x: 24, y: 61, scale: 100, opacity: 92, label: "Medkit" },
   fireRight: { x: 91, y: 74, scale: 100, opacity: 92, label: "Tembak Kanan" },
   fireLeft:  { x: 8,  y: 52, scale: 100, opacity: 88, label: "Tembak Kiri" },
   ads:       { x: 91, y: 52, scale: 100, opacity: 88, label: "Tele / Bidik" },
@@ -63,7 +65,7 @@ export const DEFAULT_HUD_LAYOUT = {
   jump:      { x: 80, y: 63, scale: 100, opacity: 88, label: "Lompat" },
   crouch:    { x: 80, y: 79, scale: 100, opacity: 88, label: "Jongkok / Slide" },
   reload:    { x: 80, y: 47, scale: 100, opacity: 88, label: "Reload" },
-  freelook:  { x: 82, y: 30, scale: 100, opacity: 85, label: "360° Mata" },
+  freelook:  { x: 80, y: 31, scale: 100, opacity: 85, label: "360° Mata" },
 };
 
 export const OPENING_TIPS = [

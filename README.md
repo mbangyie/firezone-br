@@ -1,8 +1,8 @@
-# 🔥 ALBAB FIRE ZONE (v5.0 — Pro Tactical & Play Store Edition)
+# 🔥 ALBAB FIRE ZONE (v6.0 — ULTRA HD & War Audio Edition)
 
-**ALBAB FIRE ZONE** adalah game **3D Battle Royale Multiplayer Online** bergaya Free Fire dengan standar kualitas Play Store (PWA Fullscreen Landscape, **Custom HUD Drag & Drop**, **Multi-Tele Scope 1.5x/2x/4x/8x**, **4 Mode Kamera termasuk Crosshair Only**, **Tactical Slide**, **360° Free-Look**, **Gyroscope HP**, 12 senjata, Training Ground, Armory Skin, dan Misi Harian).
+**ALBAB FIRE ZONE** adalah game **3D Battle Royale Multiplayer Online** bergaya Free Fire dengan grafis **Ultra HD 3D** (`antialias`, `ACESFilmicToneMapping`, anisotropic filtering, pencahayaan sinematik & panggung perang lobi), **Musik Perang Epik di Lobi & Pertempuran**, tombol besar **Gloo Wall & Medkit**, **Custom HUD Drag & Drop** berbasis Pointer Capture + tombol geser presisi, **Multi-Tele Scope 1.5x/2x/4x/8x**, **4 Mode Kamera (TPP/Bahu/FPP/Crosshair Only)**, **Tactical Slide**, **360° Free-Look**, dan **Gyroscope HP**.
 
-🔗 **Main Online Langsung:** https://mbangyie.github.io/firezone-br/?v=5
+🔗 **Main Online Langsung:** https://mbangyie.github.io/firezone-br/?v=6
 
 ---
 

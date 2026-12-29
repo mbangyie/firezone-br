@@ -9,7 +9,7 @@ import {
   createCharacterRig, buildWeaponMesh, createCargoPlane, createVehicleBuggy,
   createAirdropCrate, createLootMesh, createTargetDummy, createSmokeCloud, ParticlePool,
 } from "./entities.js";
-import { getTextures } from "./textures.js";
+import { getTextures, setTextureAnisotropy } from "./textures.js";
 import { sound } from "./audio.js";
 
 export class BattleRoyaleGame {
@@ -30,6 +30,9 @@ export class BattleRoyaleGame {
     this.fpWeaponGroup = new THREE.Group();
     this.fpWeaponGroup.visible = false;
     this.camera.add(this.fpWeaponGroup);
+    const camLight = new THREE.PointLight(0xfff4df, 0.55, 7);
+    camLight.position.set(0.3, 0.4, 0.5);
+    this.camera.add(camLight);
     this.fpWeaponMesh = null;
     this.fpWeaponId = "";
     this.fpWeaponSkin = "";
@@ -140,7 +143,14 @@ export class BattleRoyaleGame {
     this._loop = this._loop.bind(this);
     setTimeout(() => {
       try {
-        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false });
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" });
+        if (THREE.ACESFilmicToneMapping !== undefined) {
+          this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          this.renderer.toneMappingExposure = 1.15;
+        }
+        if (THREE.SRGBColorSpace !== undefined) this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+        const maxAniso = this.renderer.capabilities ? this.renderer.capabilities.getMaxAnisotropy() : 4;
+        setTextureAnisotropy(maxAniso);
         this._applyQuality();
         this.renderer.shadowMap.enabled = false;
       } catch (e) {
@@ -164,7 +174,7 @@ export class BattleRoyaleGame {
   _applyQuality() {
     if (!this.renderer) return;
     const dpr = window.devicePixelRatio || 1;
-    const pr = this.settings.quality === "low" ? 0.85 : this.settings.quality === "medium" ? Math.min(dpr, 1.25) : Math.min(dpr, 1.75);
+    const pr = this.settings.quality === "low" ? Math.min(dpr, 1.0) : this.settings.quality === "medium" ? Math.min(dpr, 1.5) : Math.min(dpr, 2.25);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
@@ -326,10 +336,31 @@ export class BattleRoyaleGame {
     const bgDrop = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), airdropMat);
     bgDrop.position.set(-2.6, 0.34, -4.4); bgDrop.rotation.y = 0.55; this.lobbyStage.add(bgDrop);
 
+    // Dual War Fire Braziers flanking the Hero Pedestal for dramatic HD battle lobby feel!
+    const brazierMat = new THREE.MeshStandardMaterial({ color: 0x1e2536, metalness: 0.72, roughness: 0.35 });
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xff7b00 });
+    const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xffe478 });
+    this.lobbyFlames = [];
+    [-2.85, 2.85].forEach((bx) => {
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 1.2, 10), brazierMat);
+      stand.position.set(bx, 0.24, -1.35);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.24, 0.28, 10), brazierMat);
+      bowl.position.set(bx, 0.92, -1.35);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.72, 8), flameMat);
+      flame.position.set(bx, 1.32, -1.35);
+      const core = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.45, 7), flameCoreMat);
+      core.position.set(bx, 1.22, -1.35);
+      this.lobbyStage.add(stand, bowl, flame, core);
+      this.lobbyFlames.push(flame, core);
+    });
+    const gridHelper = new THREE.GridHelper(32, 24, 0xffb800, 0x1f3254);
+    gridHelper.position.y = -0.35;
+    this.lobbyStage.add(gridHelper);
+
     this.lobbyEmbers = [];
     const emberMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
     const emberGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 26; i++) {
       const em = new THREE.Mesh(emberGeo, emberMat);
       em.position.set((Math.random() - 0.5) * 6, Math.random() * 4.5, (Math.random() - 0.5) * 5 - 1);
       em.userData = { spd: 0.45 + Math.random() * 0.85, drift: (Math.random() - 0.5) * 0.4 };
@@ -354,6 +385,23 @@ export class BattleRoyaleGame {
       this.lobbyRig.setWeapon(this.lobbyWeaponId, this.weaponSkinId);
       this.lobbyRig.root.position.copy(pos);
       this.scene.add(this.lobbyRig.root);
+    } else if (this.mode === "match") {
+      const lp = this.getLocalPlayer();
+      if (lp && lp.rig) {
+        const wasVis = lp.rig.root.visible;
+        const pos = lp.rig.root.position.clone();
+        const rotY = lp.rig.root.rotation.y;
+        this.scene.remove(lp.rig.root);
+        lp.skin = this.localSkin;
+        lp.name = this.localName;
+        lp.rig = createCharacterRig(this.localSkin, this.localName, false, false, false);
+        lp.rig.setWeapon(lp.weaponId, this.weaponSkinId);
+        lp.rig.root.position.copy(pos);
+        lp.rig.root.rotation.y = rotY;
+        lp.rig.root.visible = wasVis;
+        this.scene.add(lp.rig.root);
+        this._syncHud();
+      }
     }
   }
 
@@ -548,8 +596,8 @@ export class BattleRoyaleGame {
         { id: "KATANA", ammo: 1, reserve: 999 },
       ],
       activeSlot: 1,
-      medkits: 1,
-      glooCount: myHero.id === 0 ? 3 : 2,
+      medkits: 2,
+      glooCount: myHero.id === 0 ? 4 : 3,
       grenades: 2,
       smokes: 2,
     };
@@ -600,11 +648,11 @@ export class BattleRoyaleGame {
     for (const sp of this.map.lootSpawns) {
       const roll = rng();
       let item;
-      if (roll < 0.46) item = { id: "l" + idCounter++, type: "weapon", weaponId: weaponPool[Math.floor(rng() * weaponPool.length)], x: sp.x, y: sp.y, z: sp.z };
+      if (roll < 0.42) item = { id: "l" + idCounter++, type: "weapon", weaponId: weaponPool[Math.floor(rng() * weaponPool.length)], x: sp.x, y: sp.y, z: sp.z };
       else if (roll < 0.62) item = { id: "l" + idCounter++, type: "medkit", amount: 1, x: sp.x, y: sp.y, z: sp.z };
-      else if (roll < 0.76) item = { id: "l" + idCounter++, type: "vest", level: rng() < 0.48 ? 1 : rng() < 0.8 ? 2 : 3, x: sp.x, y: sp.y, z: sp.z };
-      else if (roll < 0.86) item = { id: "l" + idCounter++, type: "gloo", amount: 2, x: sp.x, y: sp.y, z: sp.z };
-      else if (roll < 0.94) item = { id: "l" + idCounter++, type: "grenade", amount: 2, x: sp.x, y: sp.y, z: sp.z };
+      else if (roll < 0.74) item = { id: "l" + idCounter++, type: "vest", level: rng() < 0.48 ? 1 : rng() < 0.8 ? 2 : 3, x: sp.x, y: sp.y, z: sp.z };
+      else if (roll < 0.89) item = { id: "l" + idCounter++, type: "gloo", amount: 2, x: sp.x, y: sp.y, z: sp.z };
+      else if (roll < 0.95) item = { id: "l" + idCounter++, type: "grenade", amount: 2, x: sp.x, y: sp.y, z: sp.z };
       else item = { id: "l" + idCounter++, type: "smoke", amount: 2, x: sp.x, y: sp.y, z: sp.z };
       const meshObj = createLootMesh(item);
       this.scene.add(meshObj.group);
@@ -727,7 +775,7 @@ export class BattleRoyaleGame {
     if (w && w.isSniper) this.zoomLevel = "8x";
     else if (w && w.shape === "sg" && (this.zoomLevel === "4x" || this.zoomLevel === "8x")) this.zoomLevel = "1x";
     if (p) { p.weaponId = this.inventory.slots[idx].id; p.rig.setWeapon(p.weaponId, this.weaponSkinId); }
-    sound.playUiTap();
+    sound.playWeaponEquip();
     this._syncHud();
   }
 
@@ -747,14 +795,19 @@ export class BattleRoyaleGame {
   startHeal() {
     const p = this.getLocalPlayer();
     if (!p || !p.alive || p.state !== "playing") return;
-    if (this.healState.active || this.inventory.medkits <= 0 || p.hp >= p.maxHp) return;
-    this.healState = { active: true, timer: 3.0, duration: 3.0 };
-    sound.playPickup();
+    if (this.healState.active) return;
+    if (this.inventory.medkits <= 0) { this.ui.flashStreak("➕ MEDKIT HABIS! CARI LOOT!"); sound.playUiTap(); return; }
+    if (p.hp >= p.maxHp) { this.ui.flashStreak("✓ HP SUDAH PENUH!"); sound.playUiTap(); return; }
+    this.healState = { active: true, timer: 2.6, duration: 2.6 };
+    this.vibrate(18);
+    sound.playHealStart();
+    this.particles.burst(p.x, p.y + 0.9, p.z, 0x2ee568, 5, 2.5, -2, 0.5, 0.8);
   }
 
   deployGlooWall() {
     const p = this.getLocalPlayer();
-    if (!p || !p.alive || p.state !== "playing" || this.inventory.glooCount <= 0) return;
+    if (!p || !p.alive || p.state !== "playing") return;
+    if (this.inventory.glooCount <= 0) { this.ui.flashStreak("🧊 GLOO WALL HABIS! CARI LOOT!"); sound.playUiTap(); return; }
     if (!this.isTrainingMode) this.inventory.glooCount--;
     const dist = 3.7;
     const gx = p.x - Math.sin(this.camYaw) * dist, gz = p.z - Math.cos(this.camYaw) * dist;
@@ -1405,6 +1458,13 @@ export class BattleRoyaleGame {
     this.lobbyAngle += dt * 0.5;
     if (this.lobbyOuterRing) this.lobbyOuterRing.rotation.z += dt * 0.5;
     if (this.lobbyCyanRing) this.lobbyCyanRing.rotation.z -= dt * 0.7;
+    if (this.lobbyFlames) {
+      const ft = performance.now() * 0.015;
+      this.lobbyFlames.forEach((fl, i) => {
+        fl.scale.y = 0.85 + Math.sin(ft + i * 1.9) * 0.22;
+        fl.scale.x = 0.9 + Math.cos(ft * 1.3 + i) * 0.14;
+      });
+    }
     for (const em of this.lobbyEmbers) {
       em.position.y += em.userData.spd * dt;
       em.position.x += Math.sin(this.lobbyAngle + em.position.y) * em.userData.drift * dt;
@@ -1799,7 +1859,10 @@ export class BattleRoyaleGame {
         if (this.inventory.medkits > 0) {
           if (!this.isTrainingMode) this.inventory.medkits--;
           p.hp = Math.min(p.maxHp, p.hp + 75);
-          this.particles.burst(p.x, p.y + 1.0, p.z, 0x2ee568, 8, 3.5, -2, 0.55, 0.9);
+          sound.playHealComplete();
+          this.vibrate(25);
+          this.ui.flashStreak("➕ MEDKIT SELESAI (+75 HP)!");
+          this.particles.burst(p.x, p.y + 1.0, p.z, 0x2ee568, 10, 3.8, -2, 0.55, 0.95);
           if (!this.isOfflineSolo && !this.net.isHost) this.net.sendToHost({ t: "heal", id: this.localId, amount: 75 });
         }
       }
@@ -1824,7 +1887,7 @@ export class BattleRoyaleGame {
     z.dps = phaseCfg.dps;
     if (!z.shrinking) {
       z.timer -= dt;
-      if (z.timer <= 0) { z.shrinking = true; z.timer = phaseCfg.shrink; z.startCx = z.cx; z.startCz = z.cz; z.startR = z.r; this.ui.flashZoneAlert(`ZONA ${z.phase + 1} MULAI MENYUSUT!`); }
+      if (z.timer <= 0) { z.shrinking = true; z.timer = phaseCfg.shrink; z.startCx = z.cx; z.startCz = z.cz; z.startR = z.r; sound.playZoneWarning(); this.ui.flashZoneAlert(`ZONA ${z.phase + 1} MULAI MENYUSUT!`); }
     } else {
       z.timer -= dt;
       const t = 1 - Math.max(0, z.timer) / Math.max(1, phaseCfg.shrink);

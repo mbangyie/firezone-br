@@ -12,12 +12,13 @@ class SoundEngine {
 
     this.volMaster = 0.85;
     this.volSfx = 0.9;
-    this.volBgm = 0.55;
+    this.volBgm = 0.65;
     this.footstepsEnabled = true;
+    this.musicMuted = false;
 
     this.bgmTimer = null;
     this.bgmStep = 0;
-    this.bgmPlaying = false;
+    this.bgmMode = "none"; // 'none' | 'lobby' | 'battle'
   }
 
   ensureContext() {
@@ -61,7 +62,8 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volMaster, now, 0.03);
     this.sfxGain.gain.setTargetAtTime(this.volSfx, now, 0.03);
-    this.bgmGain.gain.setTargetAtTime(this.volBgm * 0.42, now, 0.05);
+    const bgmLevel = this.musicMuted ? 0 : this.volBgm * 0.58;
+    this.bgmGain.gain.setTargetAtTime(bgmLevel, now, 0.05);
   }
 
   toggleMute() {
@@ -70,82 +72,177 @@ class SoundEngine {
     return this.muted;
   }
 
-  // ==================== EPIC LOBBY BGM LOOP ====================
+  toggleMusic() {
+    this.musicMuted = !this.musicMuted;
+    this._applyVolumes();
+    return this.musicMuted;
+  }
+
+  // ==================== EPIC WAR SOUNDTRACK ENGINE (LOBBY WAR ANTHEM + BATTLE WAR DRUMS) ====================
   startLobbyBgm() {
-    if (this.bgmPlaying) return;
-    this.bgmPlaying = true;
+    this.ensureContext();
+    if (this.bgmMode === "lobby") return;
+    this.stopLobbyBgm();
+    this.bgmMode = "lobby";
     this.bgmStep = 0;
-    const bassLine = [110, 110, 130.81, 110, 146.83, 146.83, 130.81, 98];
-    const leadLine = [440, 0, 523.25, 493.88, 587.33, 0, 523.25, 392];
+
+    // 16-step Epic War Anthem in D Minor (128 BPM -> 234ms per 8th-note step)
+    const bassSeq = [
+      73.42, 73.42, 73.42, 87.31,  58.27, 58.27, 58.27, 65.41,
+      65.41, 65.41, 65.41, 73.42,  55.00, 55.00, 65.41, 69.30,
+    ];
+    const brassChords = [
+      [146.83, 220.00, 293.66], // Dm
+      [116.54, 174.61, 233.08], // Bb
+      [130.81, 196.00, 261.63], // C
+      [110.00, 164.81, 220.00], // A
+    ];
+    const heroLead = [
+      293.66, 0, 349.23, 329.63,  293.66, 0, 233.08, 261.63,
+      293.66, 329.63, 349.23, 392.00,  440.00, 0, 392.00, 329.63,
+    ];
 
     const tick = () => {
-      if (!this.bgmPlaying) return;
+      if (this.bgmMode !== "lobby") return;
       const ctx = this.ctx;
-      if (ctx && !this.muted && this.volBgm > 0.01 && ctx.state === "running") {
+      if (ctx && !this.muted && !this.musicMuted && this.volBgm > 0.01 && ctx.state === "running") {
         const now = ctx.currentTime;
-        const step = this.bgmStep % bassLine.length;
+        const step = this.bgmStep % 16;
+        const bar = Math.floor(step / 4);
 
-        // Tactical synth bass pulse
-        const bOsc = ctx.createOscillator();
-        const bFlt = ctx.createBiquadFilter();
-        const bG = ctx.createGain();
-        bOsc.type = "sawtooth";
-        bOsc.frequency.setValueAtTime(bassLine[step], now);
-        bFlt.type = "lowpass";
-        bFlt.frequency.setValueAtTime(360, now);
-        bFlt.frequency.exponentialRampToValueAtTime(140, now + 0.36);
-        bG.gain.setValueAtTime(0.24, now);
-        bG.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-        bOsc.connect(bFlt); bFlt.connect(bG); bG.connect(this.bgmGain);
-        bOsc.start(now); bOsc.stop(now + 0.4);
-
-        // Kick thump on even beats
-        if (step % 2 === 0) {
-          const kOsc = ctx.createOscillator();
-          const kG = ctx.createGain();
+        // 1. War Taiko / Sub-Kick Drums (thunderous war rhythm)
+        if (step % 4 === 0 || step === 6 || step === 10 || step === 14) {
+          const kOsc = ctx.createOscillator(), kG = ctx.createGain();
           kOsc.type = "sine";
-          kOsc.frequency.setValueAtTime(125, now);
-          kOsc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
-          kG.gain.setValueAtTime(0.32, now);
-          kG.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          const strong = step % 4 === 0;
+          kOsc.frequency.setValueAtTime(strong ? 138 : 108, now);
+          kOsc.frequency.exponentialRampToValueAtTime(34, now + (strong ? 0.22 : 0.14));
+          kG.gain.setValueAtTime(strong ? 0.44 : 0.26, now);
+          kG.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
           kOsc.connect(kG); kG.connect(this.bgmGain);
-          kOsc.start(now); kOsc.stop(now + 0.17);
+          kOsc.start(now); kOsc.stop(now + 0.25);
         }
 
-        // Subtle hi-hat shimmer
-        if (this.noiseBuffer) {
-          const hh = ctx.createBufferSource();
-          hh.buffer = this.noiseBuffer;
-          const hF = ctx.createBiquadFilter();
-          hF.type = "highpass"; hF.frequency.value = 6500;
-          const hG = ctx.createGain();
-          hG.gain.setValueAtTime(step % 2 === 1 ? 0.08 : 0.035, now);
-          hG.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-          hh.connect(hF); hF.connect(hG); hG.connect(this.bgmGain);
-          hh.start(now); hh.stop(now + 0.065);
+        // 2. Military Marching Snare Drum
+        if (this.noiseBuffer && (step % 4 === 2 || step === 13 || step === 15)) {
+          const sn = ctx.createBufferSource(); sn.buffer = this.noiseBuffer;
+          const sf = ctx.createBiquadFilter(); sf.type = "bandpass"; sf.frequency.value = 1850; sf.Q.value = 0.8;
+          const sg = ctx.createGain();
+          sg.gain.setValueAtTime(step % 4 === 2 ? 0.22 : 0.13, now);
+          sg.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          sn.connect(sf); sf.connect(sg); sg.connect(this.bgmGain);
+          sn.start(now); sn.stop(now + 0.13);
         }
 
-        // Heroic atmospheric lead note
-        const lf = leadLine[step];
-        if (lf > 0 && this.bgmStep >= 8) {
-          const lOsc = ctx.createOscillator();
-          const lG = ctx.createGain();
-          lOsc.type = "triangle";
+        // 3. Driving War Bass Ostinato
+        const bOsc = ctx.createOscillator(), bFlt = ctx.createBiquadFilter(), bG = ctx.createGain();
+        bOsc.type = "sawtooth";
+        bOsc.frequency.setValueAtTime(bassSeq[step], now);
+        bFlt.type = "lowpass";
+        bFlt.frequency.setValueAtTime(420, now);
+        bFlt.frequency.exponentialRampToValueAtTime(140, now + 0.2);
+        bG.gain.setValueAtTime(0.24, now);
+        bG.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        bOsc.connect(bFlt); bFlt.connect(bG); bG.connect(this.bgmGain);
+        bOsc.start(now); bOsc.stop(now + 0.23);
+
+        // 4. Cinematic War Brass Horn Chord on each bar start
+        if (step % 4 === 0) {
+          const chord = brassChords[bar % brassChords.length];
+          for (const freq of chord) {
+            const br = ctx.createOscillator(), bf = ctx.createBiquadFilter(), bg = ctx.createGain();
+            br.type = "sawtooth";
+            br.frequency.setValueAtTime(freq, now);
+            bf.type = "lowpass";
+            bf.frequency.setValueAtTime(380, now);
+            bf.frequency.linearRampToValueAtTime(1180, now + 0.22);
+            bf.frequency.exponentialRampToValueAtTime(460, now + 0.88);
+            bg.gain.setValueAtTime(0.001, now);
+            bg.gain.linearRampToValueAtTime(0.085, now + 0.09);
+            bg.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+            br.connect(bf); bf.connect(bg); bg.connect(this.bgmGain);
+            br.start(now); br.stop(now + 0.92);
+          }
+        }
+
+        // 5. Heroic War Trumpet / Synth Lead Melody
+        const lf = heroLead[step];
+        if (lf > 0) {
+          const lOsc = ctx.createOscillator(), lFlt = ctx.createBiquadFilter(), lG = ctx.createGain();
+          lOsc.type = "sawtooth";
           lOsc.frequency.setValueAtTime(lf, now);
-          lG.gain.setValueAtTime(0.11, now);
-          lG.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-          lOsc.connect(lG); lG.connect(this.bgmGain);
-          lOsc.start(now); lOsc.stop(now + 0.44);
+          lFlt.type = "lowpass"; lFlt.frequency.value = 1450;
+          lG.gain.setValueAtTime(0.001, now);
+          lG.gain.linearRampToValueAtTime(0.11, now + 0.03);
+          lG.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+          lOsc.connect(lFlt); lFlt.connect(lG); lG.connect(this.bgmGain);
+          lOsc.start(now); lOsc.stop(now + 0.38);
+        }
+
+        this.bgmStep++;
+      }
+      this.bgmTimer = setTimeout(tick, 234);
+    };
+    tick();
+  }
+
+  // Subtle intense combat percussion loop during matches (never drowns out gunshots!)
+  startBattleBgm() {
+    this.ensureContext();
+    if (this.bgmMode === "battle") return;
+    this.stopLobbyBgm();
+    this.bgmMode = "battle";
+    this.bgmStep = 0;
+
+    const pulseNotes = [73.42, 0, 73.42, 0, 65.41, 0, 87.31, 65.41];
+    const tick = () => {
+      if (this.bgmMode !== "battle") return;
+      const ctx = this.ctx;
+      if (ctx && !this.muted && !this.musicMuted && this.volBgm > 0.01 && ctx.state === "running") {
+        const now = ctx.currentTime;
+        const step = this.bgmStep % 8;
+
+        // Low tension war drum heartbeat
+        if (step === 0 || step === 4 || step === 6) {
+          const d = ctx.createOscillator(), dg = ctx.createGain();
+          d.type = "sine";
+          d.frequency.setValueAtTime(step === 0 ? 105 : 86, now);
+          d.frequency.exponentialRampToValueAtTime(34, now + 0.16);
+          dg.gain.setValueAtTime(step === 0 ? 0.2 : 0.12, now);
+          dg.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          d.connect(dg); dg.connect(this.bgmGain);
+          d.start(now); d.stop(now + 0.19);
+        }
+
+        // Subtle tactical synth pulse
+        const nf = pulseNotes[step];
+        if (nf > 0) {
+          const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+          o.type = "triangle"; o.frequency.setValueAtTime(nf, now);
+          f.type = "lowpass"; f.frequency.value = 260;
+          g.gain.setValueAtTime(0.11, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+          o.connect(f); f.connect(g); g.connect(this.bgmGain);
+          o.start(now); o.stop(now + 0.28);
+        }
+
+        // Crisp stealth hi-hat tick
+        if (this.noiseBuffer && step % 2 === 1) {
+          const hh = ctx.createBufferSource(); hh.buffer = this.noiseBuffer;
+          const hf = ctx.createBiquadFilter(); hf.type = "highpass"; hf.frequency.value = 7200;
+          const hg = ctx.createGain();
+          hg.gain.setValueAtTime(0.032, now); hg.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+          hh.connect(hf); hf.connect(hg); hg.connect(this.bgmGain);
+          hh.start(now); hh.stop(now + 0.045);
         }
         this.bgmStep++;
       }
-      this.bgmTimer = setTimeout(tick, 420);
+      this.bgmTimer = setTimeout(tick, 275);
     };
     tick();
   }
 
   stopLobbyBgm() {
-    this.bgmPlaying = false;
+    this.bgmMode = "none";
     clearTimeout(this.bgmTimer);
     this.bgmTimer = null;
   }
@@ -476,6 +573,59 @@ class SoundEngine {
     o.type = "triangle"; o.frequency.setValueAtTime(freq * 0.78, now); o.frequency.exponentialRampToValueAtTime(freq, now + 0.065);
     g.gain.setValueAtTime(0.16, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
     o.connect(g); g.connect(this.sfxGain); o.start(now); o.stop(now + 0.085);
+  }
+
+  playWeaponEquip() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [320, 620].forEach((f, idx) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "square";
+      const t = now + idx * 0.055;
+      o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.35, t + 0.045);
+      g.gain.setValueAtTime(0.09, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      o.connect(g); g.connect(this.sfxGain); o.start(t); o.stop(t + 0.06);
+    });
+  }
+
+  playHealStart() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(420, now); o.frequency.exponentialRampToValueAtTime(760, now + 0.28);
+    g.gain.setValueAtTime(0.14, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    o.connect(g); g.connect(this.sfxGain); o.start(now); o.stop(now + 0.32);
+  }
+
+  playHealComplete() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [523.25, 659.25, 1046.5].forEach((f, idx) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine";
+      const t = now + idx * 0.075;
+      o.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      o.connect(g); g.connect(this.sfxGain); o.start(t); o.stop(t + 0.3);
+    });
+  }
+
+  playZoneWarning() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [220, 185].forEach((f, idx) => {
+      const o = ctx.createOscillator(), flt = ctx.createBiquadFilter(), g = ctx.createGain();
+      o.type = "sawtooth";
+      const t = now + idx * 0.26;
+      o.frequency.setValueAtTime(f, t);
+      flt.type = "lowpass"; flt.frequency.value = 680;
+      g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      o.connect(flt); flt.connect(g); g.connect(this.sfxGain); o.start(t); o.stop(t + 0.25);
+    });
   }
 
   playBooyah() {

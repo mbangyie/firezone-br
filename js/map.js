@@ -99,18 +99,24 @@ export class IslandMap {
     ));
     this.group.add(sunGroup);
 
-    const hemi = new THREE.HemisphereLight(0xe4f7ff, 0x55753d, 1.05);
-    const sun = new THREE.DirectionalLight(0xfff1cc, 1.45);
-    sun.position.set(120, 175, 95);
-    const fill = new THREE.DirectionalLight(0x88d4ff, 0.42);
-    fill.position.set(-100, 60, -90);
-    this.lightsGroup.add(hemi, sun, fill);
+    const hemi = new THREE.HemisphereLight(0xdff4ff, 0x4b6b38, 1.15);
+    const sun = new THREE.DirectionalLight(0xfff0c8, 1.85);
+    sun.position.set(130, 185, 100);
+    const fill = new THREE.DirectionalLight(0x7acbff, 0.58);
+    fill.position.set(-110, 68, -95);
+    const warmRim = new THREE.DirectionalLight(0xffb454, 0.36);
+    warmRim.position.set(80, 40, -130);
+    this.lightsGroup.add(hemi, sun, fill, warmRim);
   }
 
   _buildOcean() {
     const oceanGeo = new THREE.PlaneGeometry(1700, 1700);
     oceanGeo.rotateX(-Math.PI / 2);
-    const oceanMat = new THREE.MeshLambertMaterial({ map: this.tex.waterTex });
+    const oceanMat = new THREE.MeshStandardMaterial({
+      map: this.tex.waterTex,
+      roughness: 0.22,
+      metalness: 0.38,
+    });
     const ocean = new THREE.Mesh(oceanGeo, oceanMat);
     ocean.position.y = 0.0;
     this.group.add(ocean);
@@ -118,7 +124,7 @@ export class IslandMap {
     // Subtle coastal surf foam ring around island
     const foam = new THREE.Mesh(
       new THREE.RingGeometry(MAP_RADIUS - 34, MAP_RADIUS - 24, 56),
-      new THREE.MeshBasicMaterial({ color: 0xdff8ff, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: 0xdff8ff, transparent: true, opacity: 0.32, side: THREE.DoubleSide })
     );
     foam.rotation.x = -Math.PI / 2;
     foam.position.y = 0.08;
@@ -127,7 +133,7 @@ export class IslandMap {
 
   _buildTerrain() {
     const size = MAP_RADIUS * 2.2;
-    const segs = 68;
+    const segs = 84;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
 

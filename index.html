@@ -54,7 +54,7 @@
       </button>
     </div>
 
-    <div class="opening-footer">ALBAB FIRE ZONE v5.0 • PRO EDITION • PLAY STORE READY</div>
+    <div class="opening-footer">ALBAB FIRE ZONE v6.0 • ULTRA HD EDITION • PLAY STORE READY</div>
   </div>
 
   <!-- ==================== MULTI-LEVEL TELE SCOPE & VIGNETTES ==================== -->
@@ -104,6 +104,7 @@
         <button id="btn-open-armory" class="glass-btn cyan" title="Armory Skin Senjata">🔫</button>
         <button id="btn-fs-lobby" class="glass-btn" title="Fullscreen">⛶</button>
         <button id="btn-settings-lobby" class="glass-btn accent" title="Pengaturan Lengkap">⚙️</button>
+        <button id="btn-music-lobby" class="glass-btn gold" title="Musik Perang Lobi">🎵</button>
         <button id="btn-sound-lobby" class="glass-btn" title="Suara">🔊</button>
         <button id="btn-controls-help" class="glass-btn" title="Kontrol">🎮</button>
       </div>
@@ -272,7 +273,7 @@
           <div class="seg-group" id="set-quality">
             <button class="sg-btn" data-val="low">SMOOTH</button>
             <button class="sg-btn" data-val="medium">STANDARD</button>
-            <button class="sg-btn active" data-val="high">ULTRA</button>
+            <button class="sg-btn active" data-val="high">ULTRA HD</button>
           </div>
         </div>
         <div class="s-row">
@@ -288,12 +289,23 @@
           <label class="switch"><input type="checkbox" id="set-show-fps" checked /><span></span></label>
         </div>
         <div class="s-row">
-          <div><strong>Tampilan Kamera &amp; Karakter</strong><small>Pilih TPP, FPP, atau hanya Crosshair tanpa tubuh karakter</small></div>
+          <div><strong>Tampilan Kamera &amp; Karakter</strong><small>Pilih TPP, Bahu, FPP, atau Crosshair Only (tanpa tubuh karakter)</small></div>
           <div class="seg-group" id="set-cam-view">
             <button class="sg-btn active" data-val="tpp">TPP</button>
             <button class="sg-btn" data-val="tpp_close">BAHU</button>
             <button class="sg-btn" data-val="fpp">FPP</button>
             <button class="sg-btn" data-val="crosshair">CROSSHAIR</button>
+          </div>
+        </div>
+        <div class="s-row">
+          <div><strong>Pilih Karakter Hero</strong><small>Ganti karakter &amp; skill aktif langsung (berlaku di Lobi &amp; Arena)</small></div>
+          <div class="seg-group" id="set-hero-skin">
+            <button class="sg-btn active" data-val="0">ALBAB</button>
+            <button class="sg-btn" data-val="1">CYBER</button>
+            <button class="sg-btn" data-val="2">VIPER</button>
+            <button class="sg-btn" data-val="3">SHADOW</button>
+            <button class="sg-btn" data-val="4">CRIMSON</button>
+            <button class="sg-btn" data-val="5">PHANTOM</button>
           </div>
         </div>
         <div class="s-slider-row">
@@ -355,6 +367,14 @@
             <button class="sg-btn active" data-val="fixed">TETAP</button>
             <button class="sg-btn" data-val="floating">MELAYANG</button>
           </div>
+        </div>
+        <div class="s-slider-row">
+          <div class="s-sl-head"><strong>Posisi Manual Joystick Kiri-Kanan (X)</strong><span id="val-joy-x">11%</span></div>
+          <input type="range" id="set-joy-x" min="5" max="45" value="11" />
+        </div>
+        <div class="s-slider-row">
+          <div class="s-sl-head"><strong>Posisi Manual Joystick Atas-Bawah (Y)</strong><span id="val-joy-y">78%</span></div>
+          <input type="range" id="set-joy-y" min="40" max="92" value="78" />
         </div>
         <div class="s-slider-row">
           <div class="s-sl-head"><strong>Ukuran Joystick</strong><span id="val-joy-scale">100%</span></div>
@@ -613,6 +633,7 @@
       <div class="hud-quick-btns">
         <button id="btn-cam-view-hud" class="mini-hud-btn wide" title="Ganti Tampilan: TPP / BAHU / FPP / CROSSHAIR">👁️ TPP</button>
         <button id="btn-hud-editor-hud" class="mini-hud-btn" title="Atur Posisi Joystick &amp; Tombol">🎛️</button>
+        <button id="btn-music-hud" class="mini-hud-btn" title="Musik Perang">🎵</button>
         <button id="btn-quickchat-toggle" class="mini-hud-btn" title="Radio Chat Cepat">💬</button>
         <button id="btn-fs-hud" class="mini-hud-btn" title="Layar Penuh">⛶</button>
         <button id="btn-settings-hud" class="mini-hud-btn" title="Pengaturan">⚙️</button>
@@ -724,7 +745,7 @@
       </div>
     </div>
 
-    <!-- ERGONOMIC MOBILE TOUCH CONTROLS (CUSTOMIZABLE POSITIONS + FLOATING JOYSTICK!) -->
+    <!-- ERGONOMIC MOBILE TOUCH CONTROLS (CUSTOMIZABLE POSITIONS + DEDICATED GLOO WALL & MEDKIT + FLOATING JOYSTICK!) -->
     <div id="touch-controls" class="hidden">
       <div id="touch-joy-zone"></div>
       <div id="touch-joy-base" class="hud-draggable" data-hud-key="joy">
@@ -732,6 +753,8 @@
         <div id="touch-joy-knob"></div>
       </div>
       <div id="touch-look-zone"></div>
+      <button id="touch-gloo" class="touch-btn tactic-btn gloo-btn hud-draggable" data-hud-key="gloo">🧊<span id="touch-gloo-cnt" class="tbtn-badge">3</span></button>
+      <button id="touch-medkit" class="touch-btn tactic-btn med-btn hud-draggable" data-hud-key="medkit">➕<span id="touch-medkit-cnt" class="tbtn-badge">2</span></button>
       <button id="touch-fire-left" class="touch-btn fire-btn left-fire hud-draggable" data-hud-key="fireLeft">🔥</button>
       <button id="touch-fire-right" class="touch-btn fire-btn main-fire hud-draggable" data-hud-key="fireRight">🔥</button>
       <button id="touch-ads" class="touch-btn small-btn ads-btn hud-draggable" data-hud-key="ads">🎯</button>
@@ -747,8 +770,8 @@
   <div id="hud-editor-bar" class="hud-editor-bar hidden">
     <div class="he-top">
       <span class="he-badge">🎛️ CUSTOM HUD EDITOR</span>
-      <span class="he-hint">Geser Joystick &amp; Tombol langsung di layar!</span>
       <strong id="he-selected-name">Terpilih: Joystick</strong>
+      <span id="he-pos-val" class="he-pos-badge">X:11% Y:78%</span>
     </div>
     <div class="he-controls">
       <label class="he-slider">
@@ -759,9 +782,15 @@
         <span>Opasitas <b id="he-opacity-val">90%</b></span>
         <input type="range" id="he-opacity" min="20" max="100" value="90" />
       </label>
+      <div class="he-nudge-pad" title="Geser Posisi Presisi">
+        <button id="he-nudge-left" class="nudge-btn">◀</button>
+        <button id="he-nudge-up" class="nudge-btn">▲</button>
+        <button id="he-nudge-down" class="nudge-btn">▼</button>
+        <button id="he-nudge-right" class="nudge-btn">▶</button>
+      </div>
       <div class="he-btns">
-        <button id="he-btn-reset-one" class="mini-btn">↺ Reset Ini</button>
-        <button id="he-btn-reset-all" class="mini-btn danger">↺ Default Semua</button>
+        <button id="he-btn-reset-one" class="mini-btn">↺ Reset</button>
+        <button id="he-btn-reset-all" class="mini-btn danger">↺ Semua</button>
         <button id="he-btn-save" class="btn-gold he-save-btn">✓ SIMPAN</button>
       </div>
     </div>

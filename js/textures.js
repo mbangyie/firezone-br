@@ -14,6 +14,7 @@ function makeCanvasTex(size, drawFn, repeat = 1) {
     tex.repeat.set(repeat, repeat);
   }
   tex.colorSpace = THREE.SRGBColorSpace || undefined;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -282,4 +283,15 @@ export function getTextures() {
     parachuteTex, clockTex, padTex,
   };
   return cached;
+}
+
+export function setTextureAnisotropy(maxAniso = 4) {
+  if (!cached) getTextures();
+  const level = Math.max(1, Math.min(8, maxAniso || 4));
+  for (const t of Object.values(cached)) {
+    if (t && t.isTexture) {
+      t.anisotropy = level;
+      t.needsUpdate = true;
+    }
+  }
 }

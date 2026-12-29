@@ -82,6 +82,7 @@ const els = {
 
   btnFsLobby: $("btn-fs-lobby"),
   btnSettingsLobby: $("btn-settings-lobby"),
+  btnMusicLobby: $("btn-music-lobby"),
   btnSoundLobby: $("btn-sound-lobby"),
   btnControlsHelp: $("btn-controls-help"),
 
@@ -93,6 +94,7 @@ const els = {
   setFps: $("set-fps"),
   setShowFps: $("set-show-fps"),
   setCamView: $("set-cam-view"),
+  setHeroSkin: $("set-hero-skin"),
   setFov: $("set-fov"),
   valFov: $("val-fov"),
   setAimAssist: $("set-aim-assist"),
@@ -108,6 +110,10 @@ const els = {
   setInvertY: $("set-invert-y"),
   btnOpenHudEditor: $("btn-open-hud-editor"),
   setJoyMode: $("set-joy-mode"),
+  setJoyX: $("set-joy-x"),
+  valJoyX: $("val-joy-x"),
+  setJoyY: $("set-joy-y"),
+  valJoyY: $("val-joy-y"),
   setJoyScale: $("set-joy-scale"),
   valJoyScale: $("val-joy-scale"),
   setJoyOpacity: $("set-joy-opacity"),
@@ -206,6 +212,7 @@ const els = {
   killFeed: $("kill-feed"),
   btnCamViewHud: $("btn-cam-view-hud"),
   btnHudEditorHud: $("btn-hud-editor-hud"),
+  btnMusicHud: $("btn-music-hud"),
   btnQuickchatToggle: $("btn-quickchat-toggle"),
   quickchatMenu: $("quickchat-menu"),
   btnFsHud: $("btn-fs-hud"),
@@ -251,6 +258,10 @@ const els = {
   touchJoyKnob: $("touch-joy-knob"),
   joySprintLock: $("joy-sprint-lock"),
   touchLookZone: $("touch-look-zone"),
+  touchGloo: $("touch-gloo"),
+  touchGlooCnt: $("touch-gloo-cnt"),
+  touchMedkit: $("touch-medkit"),
+  touchMedkitCnt: $("touch-medkit-cnt"),
   touchFireLeft: $("touch-fire-left"),
   touchFireRight: $("touch-fire-right"),
   touchAds: $("touch-ads"),
@@ -262,10 +273,15 @@ const els = {
 
   hudEditorBar: $("hud-editor-bar"),
   heSelectedName: $("he-selected-name"),
+  hePosVal: $("he-pos-val"),
   heScale: $("he-scale"),
   heScaleVal: $("he-scale-val"),
   heOpacity: $("he-opacity"),
   heOpacityVal: $("he-opacity-val"),
+  heNudgeLeft: $("he-nudge-left"),
+  heNudgeUp: $("he-nudge-up"),
+  heNudgeDown: $("he-nudge-down"),
+  heNudgeRight: $("he-nudge-right"),
   heBtnResetOne: $("he-btn-reset-one"),
   heBtnResetAll: $("he-btn-reset-all"),
   heBtnSave: $("he-btn-save"),
@@ -312,6 +328,8 @@ let scopeActiveNow = false;
 
 const HUD_ELEMENT_MAP = {
   joy: els.touchJoyBase,
+  gloo: els.touchGloo,
+  medkit: els.touchMedkit,
   fireRight: els.touchFireRight,
   fireLeft: els.touchFireLeft,
   ads: els.touchAds,
@@ -336,10 +354,11 @@ let hitmarkerTimer = null, zoneAlertTimer = null, airdropTimer = null, streakTim
 els.inputName.value = localStorage.getItem("albab_name") || ("ALBAB_" + Math.floor(10 + Math.random() * 89));
 if (window.innerWidth < 820) els.heroDetailCard.classList.add("hidden");
 
-// Helper: bind instant tactile button handler for BOTH touchstart and click (zero double-trigger!)
+// Helper: bind instant tactile button handler for BOTH touchstart and click (zero double-trigger, yields to HUD Editor!)
 function bindTactileTap(el, fn) {
   let lastTap = 0;
   const run = (e) => {
+    if (hudEditActive && el.classList.contains("hud-draggable")) return;
     e.preventDefault();
     e.stopPropagation();
     const now = performance.now();
@@ -448,6 +467,10 @@ function syncSettingsControlsUI() {
   els.setSensAds.value = settings.sensAds; els.valSensAds.textContent = `${settings.sensAds}%`;
   els.setSensSniper.value = settings.sensSniper; els.valSensSniper.textContent = `${settings.sensSniper}%`;
   els.setInvertY.checked = !!settings.invertY;
+  const jx = Math.round(hudLayout.joy?.x ?? 11);
+  const jy = Math.round(hudLayout.joy?.y ?? 78);
+  els.setJoyX.value = Math.max(5, Math.min(45, jx)); els.valJoyX.textContent = `${jx}%`;
+  els.setJoyY.value = Math.max(40, Math.min(92, jy)); els.valJoyY.textContent = `${jy}%`;
   els.setJoyScale.value = settings.joystickScale; els.valJoyScale.textContent = `${settings.joystickScale}%`;
   els.setJoyOpacity.value = settings.joystickOpacity; els.valJoyOpacity.textContent = `${settings.joystickOpacity}%`;
   els.setJoyDeadzone.value = settings.joystickDeadzone; els.valJoyDeadzone.textContent = `${settings.joystickDeadzone}%`;
@@ -465,6 +488,7 @@ function syncSettingsControlsUI() {
   markSeg(els.setQuality, settings.quality);
   markSeg(els.setFps, settings.fpsLimit);
   markSeg(els.setCamView, settings.cameraView);
+  markSeg(els.setHeroSkin, selectedSkin);
   markSeg(els.setAimAssist, settings.aimAssist);
   markSeg(els.setGyro, settings.gyroscope);
   markSeg(els.setJoyMode, settings.joystickMode);
@@ -475,24 +499,58 @@ function syncSettingsControlsUI() {
 
 els.settingsTabs.addEventListener("click", (e) => {
   const tab = e.target.closest(".stab"); if (!tab) return;
+  sound.playUiTap();
   els.settingsTabs.querySelectorAll(".stab").forEach((b) => b.classList.toggle("active", b === tab));
   document.querySelectorAll(".settings-pane").forEach((p) => p.classList.toggle("hidden", p.id !== tab.dataset.tab));
 });
 function bindSeg(c, k, isInt = false, onAfter = null) {
   c.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
+    sound.ensureContext(); sound.playUiTap();
     settings[k] = isInt ? parseInt(b.dataset.val, 10) : b.dataset.val;
     if (onAfter) onAfter();
     saveAndApplySettings();
   });
 }
 bindSeg(els.setQuality, "quality"); bindSeg(els.setFps, "fpsLimit", true);
-bindSeg(els.setCamView, "cameraView");
+bindSeg(els.setCamView, "cameraView", false, () => {
+  const cv = CAMERA_VIEWS.find((c) => c.id === settings.cameraView);
+  if (cv) {
+    uiCallbacks.flashStreak(game.mode === "match" ? `👁️ TAMPILAN: ${cv.label.toUpperCase()}` : `👁️ KAMERA: ${cv.short} (Aktif di Arena)`);
+  }
+});
 bindSeg(els.setAimAssist, "aimAssist");
 bindSeg(els.setGyro, "gyroscope", false, requestGyroPermissionIfNeeded);
 bindSeg(els.setJoyMode, "joystickMode");
 bindSeg(els.setLeftFire, "leftFireMode");
 bindSeg(els.setChStyle, "crosshairStyle"); bindSeg(els.setChColor, "crosshairColor");
+
+function selectHeroSkin(skinId) {
+  sound.ensureContext(); sound.playPickup();
+  selectedSkin = ((skinId % SKINS.length) + SKINS.length) % SKINS.length;
+  localStorage.setItem("albab_skin", String(selectedSkin));
+  renderHeroSelection();
+  game.setLocalProfile(els.inputName.value, selectedSkin);
+  syncSettingsControlsUI();
+  const hero = SKINS[selectedSkin];
+  if (hero && game.mode === "match") uiCallbacks.flashStreak(`🦸 KARAKTER: ${hero.name}!`);
+}
+els.setHeroSkin.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  selectHeroSkin(parseInt(b.dataset.val, 10));
+});
+
+// Direct Manual Joystick X/Y Position Sliders inside Settings -> Kontrol
+els.setJoyX.addEventListener("input", () => {
+  const v = parseInt(els.setJoyX.value, 10);
+  hudLayout.joy.x = v; els.valJoyX.textContent = `${v}%`;
+  saveHudLayout();
+});
+els.setJoyY.addEventListener("input", () => {
+  const v = parseInt(els.setJoyY.value, 10);
+  hudLayout.joy.y = v; els.valJoyY.textContent = `${v}%`;
+  saveHudLayout();
+});
 els.setAutoFs.addEventListener("change", () => { settings.autoFullscreen = els.setAutoFs.checked; saveAndApplySettings(); });
 els.setShowFps.addEventListener("change", () => { settings.showFps = els.setShowFps.checked; saveAndApplySettings(); });
 els.setInvertY.addEventListener("change", () => { settings.invertY = els.setInvertY.checked; saveAndApplySettings(); });
@@ -511,16 +569,21 @@ els.btnResetSettings.addEventListener("click", () => { settings = { ...DEFAULT_S
 els.btnSettingsLobby.addEventListener("click", () => els.settingsModal.classList.remove("hidden"));
 bindTactileTap(els.btnSettingsHud, () => { if (document.pointerLockElement) document.exitPointerLock(); els.settingsModal.classList.remove("hidden"); });
 
-// ==================== INTERACTIVE CUSTOM HUD EDITOR (DRAG & DROP JOYSTICK + BUTTONS) ====================
+// ==================== INTERACTIVE CUSTOM HUD EDITOR (POINTER-CAPTURE DRAG + NUDGE + JOYSTICK X/Y!) ====================
+function refreshHudEditorReadout() {
+  const cfg = hudLayout[hudEditSelectedKey] || DEFAULT_HUD_LAYOUT.joy;
+  els.heSelectedName.textContent = `Terpilih: ${cfg.label}`;
+  els.hePosVal.textContent = `X:${Math.round(cfg.x)}% Y:${Math.round(cfg.y)}%`;
+  els.heScale.value = cfg.scale; els.heScaleVal.textContent = `${cfg.scale}%`;
+  els.heOpacity.value = cfg.opacity; els.heOpacityVal.textContent = `${cfg.opacity}%`;
+}
+
 function selectHudEditElement(key) {
   hudEditSelectedKey = key;
   for (const [k, el] of Object.entries(HUD_ELEMENT_MAP)) {
     if (el) el.classList.toggle("he-selected", k === key);
   }
-  const cfg = hudLayout[key] || DEFAULT_HUD_LAYOUT.joy;
-  els.heSelectedName.textContent = `Terpilih: ${cfg.label}`;
-  els.heScale.value = cfg.scale; els.heScaleVal.textContent = `${cfg.scale}%`;
-  els.heOpacity.value = cfg.opacity; els.heOpacityVal.textContent = `${cfg.opacity}%`;
+  refreshHudEditorReadout();
 }
 
 function openHudEditor() {
@@ -532,6 +595,7 @@ function openHudEditor() {
     els.lobbyOverlay.classList.add("hidden");
     els.hud.classList.remove("hidden");
   }
+  els.hud.classList.add("hud-editing");
   els.touchControls.classList.remove("hidden");
   els.touchControls.classList.add("hud-edit-mode");
   els.touchFireLeft.classList.remove("hidden");
@@ -543,10 +607,12 @@ function openHudEditor() {
 
 function closeHudEditor() {
   hudEditActive = false;
+  els.hud.classList.remove("hud-editing");
   els.touchControls.classList.remove("hud-edit-mode");
   els.hudEditorBar.classList.add("hidden");
   for (const el of Object.values(HUD_ELEMENT_MAP)) if (el) el.classList.remove("he-selected");
   saveHudLayout();
+  syncSettingsControlsUI();
   if (hudEditOpenedFromLobby) {
     els.hud.classList.add("hidden");
     els.touchControls.classList.add("hidden");
@@ -557,9 +623,9 @@ function closeHudEditor() {
   sound.playBooyah();
 }
 
-els.btnOpenHudEditor.addEventListener("click", openHudEditor);
+bindTactileTap(els.btnOpenHudEditor, openHudEditor);
 bindTactileTap(els.btnHudEditorHud, openHudEditor);
-els.heBtnSave.addEventListener("click", closeHudEditor);
+bindTactileTap(els.heBtnSave, closeHudEditor);
 els.heScale.addEventListener("input", () => {
   const v = parseInt(els.heScale.value, 10);
   hudLayout[hudEditSelectedKey].scale = v;
@@ -572,57 +638,69 @@ els.heOpacity.addEventListener("input", () => {
   els.heOpacityVal.textContent = `${v}%`;
   applyHudLayout();
 });
-els.heBtnResetOne.addEventListener("click", () => {
+function nudgeHudElement(dx, dy) {
+  const cfg = hudLayout[hudEditSelectedKey];
+  if (!cfg) return;
+  cfg.x = +Math.max(4, Math.min(96, cfg.x + dx)).toFixed(1);
+  cfg.y = +Math.max(15, Math.min(94, cfg.y + dy)).toFixed(1);
+  saveHudLayout();
+  refreshHudEditorReadout();
+  sound.playUiTap();
+}
+bindTactileTap(els.heNudgeLeft, () => nudgeHudElement(-2, 0));
+bindTactileTap(els.heNudgeRight, () => nudgeHudElement(2, 0));
+bindTactileTap(els.heNudgeUp, () => nudgeHudElement(0, -2));
+bindTactileTap(els.heNudgeDown, () => nudgeHudElement(0, 2));
+
+bindTactileTap(els.heBtnResetOne, () => {
   hudLayout[hudEditSelectedKey] = { ...DEFAULT_HUD_LAYOUT[hudEditSelectedKey] };
   selectHudEditElement(hudEditSelectedKey);
   saveHudLayout();
   sound.playUiTap();
 });
-els.heBtnResetAll.addEventListener("click", () => {
+bindTactileTap(els.heBtnResetAll, () => {
   hudLayout = cloneDefaultHudLayout();
   selectHudEditElement(hudEditSelectedKey);
   saveHudLayout();
   sound.playUiTap();
 });
 
-// Unified Touch + Mouse Dragging for all Custom HUD elements
+// Bulletproof Unified Pointer-Capture Dragging for Touch & Mouse (with Smooth Grab Offset!)
 let hudDragState = null;
 for (const [k, el] of Object.entries(HUD_ELEMENT_MAP)) {
   if (!el) continue;
-  const startDrag = (clientX, clientY, touchId = null) => {
+  el.addEventListener("pointerdown", (e) => {
+    if (!hudEditActive) return;
+    e.preventDefault();
+    e.stopPropagation();
     selectHudEditElement(k);
-    hudDragState = { key: k, touchId };
-    moveHudDrag(clientX, clientY);
-  };
-  el.addEventListener("touchstart", (e) => {
-    if (!hudEditActive) return;
-    e.preventDefault(); e.stopPropagation();
-    const t = e.changedTouches[0];
-    startDrag(t.clientX, t.clientY, t.identifier);
-  }, { passive: false });
-  el.addEventListener("mousedown", (e) => {
-    if (!hudEditActive) return;
-    e.preventDefault(); e.stopPropagation();
-    startDrag(e.clientX, e.clientY, null);
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    hudDragState = { key: k, pointerId: e.pointerId, offX: cx - e.clientX, offY: cy - e.clientY };
+    if (el.setPointerCapture) { try { el.setPointerCapture(e.pointerId); } catch (_err) {} }
   });
+  el.addEventListener("pointermove", (e) => {
+    if (!hudEditActive || !hudDragState || hudDragState.key !== k || hudDragState.pointerId !== e.pointerId) return;
+    e.preventDefault();
+    const nx = e.clientX + hudDragState.offX;
+    const ny = e.clientY + hudDragState.offY;
+    const xPct = Math.max(4, Math.min(96, (nx / window.innerWidth) * 100));
+    const yPct = Math.max(15, Math.min(94, (ny / window.innerHeight) * 100));
+    hudLayout[k].x = +xPct.toFixed(1);
+    hudLayout[k].y = +yPct.toFixed(1);
+    applyHudLayout();
+    refreshHudEditorReadout();
+  });
+  const endPointerDrag = (e) => {
+    if (!hudDragState || hudDragState.key !== k || hudDragState.pointerId !== e.pointerId) return;
+    hudDragState = null;
+    saveHudLayout();
+    syncSettingsControlsUI();
+  };
+  el.addEventListener("pointerup", endPointerDrag);
+  el.addEventListener("pointercancel", endPointerDrag);
 }
-function moveHudDrag(cx, cy) {
-  if (!hudDragState) return;
-  const xPct = Math.max(4, Math.min(96, (cx / window.innerWidth) * 100));
-  const yPct = Math.max(14, Math.min(94, (cy / window.innerHeight) * 100));
-  hudLayout[hudDragState.key].x = +xPct.toFixed(1);
-  hudLayout[hudDragState.key].y = +yPct.toFixed(1);
-  applyHudLayout();
-}
-window.addEventListener("touchmove", (e) => {
-  if (!hudEditActive || !hudDragState) return;
-  for (const t of e.changedTouches) {
-    if (t.identifier === hudDragState.touchId) { e.preventDefault(); moveHudDrag(t.clientX, t.clientY); }
-  }
-}, { passive: false });
-window.addEventListener("touchend", () => { if (hudDragState) { hudDragState = null; saveHudLayout(); } });
-window.addEventListener("mousemove", (e) => { if (hudEditActive && hudDragState && hudDragState.touchId === null) moveHudDrag(e.clientX, e.clientY); });
-window.addEventListener("mouseup", () => { if (hudDragState && hudDragState.touchId === null) { hudDragState = null; saveHudLayout(); } });
 
 // Quick Camera View Cycle Button (TPP -> BAHU -> FPP -> CROSSHAIR ONLY)
 function cycleCameraView() {
@@ -781,7 +859,7 @@ function initOpeningSequence() {
     clearInterval(stepTimer);
     sound.ensureContext();
     sound.playOpeningTheme();
-    setTimeout(() => { if (game.mode === "lobby") sound.startLobbyBgm(); }, 950);
+    sound.startLobbyBgm();
     els.openingScreen.classList.add("fade-out");
     els.lobbyOverlay.classList.remove("hidden");
     setTimeout(() => els.openingScreen.classList.add("hidden"), 580);
@@ -822,7 +900,7 @@ const net = new NetworkManager();
 
 const uiCallbacks = {
   onMatchStarted(aliveCount, hero, isTraining = false) {
-    sound.stopLobbyBgm();
+    sound.startBattleBgm();
     if (settings.autoFullscreen) toggleFullscreen(true);
     els.lobbyOverlay.classList.add("hidden");
     els.roomModal.classList.add("hidden");
@@ -859,6 +937,8 @@ const uiCallbacks = {
 
     els.hudMedkits.textContent = d.isTraining ? "∞" : d.inventory.medkits;
     els.hudGloo.textContent = d.isTraining ? "∞" : d.inventory.glooCount;
+    els.touchMedkitCnt.textContent = d.isTraining ? "∞" : d.inventory.medkits;
+    els.touchGlooCnt.textContent = d.isTraining ? "∞" : d.inventory.glooCount;
     els.hudGrenades.textContent = d.isTraining ? "∞" : d.inventory.grenades;
     els.hudSmokes.textContent = d.isTraining ? "∞" : d.inventory.smokes;
 
@@ -1099,12 +1179,8 @@ function renderHeroSelection() {
 }
 renderHeroSelection();
 
-els.skinSelector.addEventListener("click", (e) => {
-  const btn = e.target.closest(".skin-pill"); if (!btn) return;
-  sound.ensureContext(); sound.playPickup();
-  selectedSkin = parseInt(btn.dataset.skin, 10);
-  localStorage.setItem("albab_skin", String(selectedSkin));
-  renderHeroSelection(); game.setLocalProfile(els.inputName.value, selectedSkin);
+els.skinSelector.querySelectorAll(".skin-pill").forEach((btn) => {
+  bindTactileTap(btn, () => selectHeroSkin(parseInt(btn.dataset.skin, 10)));
 });
 els.lobbyWeaponPicker.addEventListener("click", (e) => {
   const btn = e.target.closest(".wchip"); if (!btn) return;
@@ -1252,6 +1328,29 @@ bindTactileTap(els.btnCloseFullmap, closeFullMap);
 bindTactileTap(els.btnCloseFullmapBottom, closeFullMap);
 els.fullmapOverlay.addEventListener("click", (e) => { if (e.target === els.fullmapOverlay) closeFullMap(); });
 
+function toggleWarMusic() {
+  sound.ensureContext();
+  const muted = sound.toggleMusic();
+  els.btnMusicLobby.textContent = muted ? "🔇" : "🎵";
+  els.btnMusicHud.textContent = muted ? "🔇" : "🎵";
+  els.btnMusicLobby.style.opacity = muted ? "0.55" : "1";
+  els.btnMusicHud.style.opacity = muted ? "0.55" : "1";
+  if (!muted && game.mode === "lobby") sound.startLobbyBgm();
+  if (!muted && game.mode === "match") sound.startBattleBgm();
+}
+els.btnMusicLobby.addEventListener("click", toggleWarMusic);
+bindTactileTap(els.btnMusicHud, toggleWarMusic);
+
+// Auto-unlock Epic War Lobby Music on first screen touch/click!
+function unlockAudioOnce() {
+  sound.ensureContext();
+  if (game.mode === "lobby") sound.startLobbyBgm();
+  window.removeEventListener("pointerdown", unlockAudioOnce);
+  window.removeEventListener("touchstart", unlockAudioOnce);
+}
+window.addEventListener("pointerdown", unlockAudioOnce, { passive: true });
+window.addEventListener("touchstart", unlockAudioOnce, { passive: true });
+
 els.btnSoundLobby.addEventListener("click", () => { const m = sound.toggleMute(); els.btnSoundLobby.textContent = m ? "🔇" : "🔊"; });
 
 // ==================== SENSITIVITY & PC CONTROLS ====================
@@ -1378,17 +1477,21 @@ function getJoyRadius() {
 }
 function startJoyTouch(e) {
   if (hudEditActive || joyTouchId !== null) return;
-  e.preventDefault();
   const t = e.changedTouches[0];
-  joyTouchId = t.identifier;
-  if (settings.joystickMode === "floating") {
+  if (settings.joystickMode === "fixed") {
+    const rect = els.touchJoyBase.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    if (e.currentTarget === els.touchJoyZone && Math.hypot(t.clientX - cx, t.clientY - cy) > 130) return;
+    e.preventDefault();
+    joyTouchId = t.identifier;
+    joyCenter = { x: cx, y: cy };
+  } else {
+    e.preventDefault();
+    joyTouchId = t.identifier;
     els.touchJoyBase.style.left = `${t.clientX}px`;
     els.touchJoyBase.style.top = `${t.clientY}px`;
     els.touchJoyBase.classList.remove("floating-idle");
     joyCenter = { x: t.clientX, y: t.clientY };
-  } else {
-    const rect = els.touchJoyBase.getBoundingClientRect();
-    joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   }
   updateJoy(t.clientX, t.clientY);
 }
@@ -1496,6 +1599,8 @@ function bindHoldBtn(el, onDown, onUp) {
 bindHoldBtn(els.touchFireLeft, () => (game.input.fire = true), () => (game.input.fire = false));
 bindHoldBtn(els.touchFireRight, () => (game.input.fire = true), () => (game.input.fire = false));
 
+bindTactileTap(els.touchGloo, () => { if (!hudEditActive) { sound.ensureContext(); game.deployGlooWall(); } });
+bindTactileTap(els.touchMedkit, () => { if (!hudEditActive) { sound.ensureContext(); game.startHeal(); } });
 bindTactileTap(els.touchAds, () => {
   if (hudEditActive) return;
   game.input.ads = !game.input.ads;
