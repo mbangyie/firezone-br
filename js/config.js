@@ -1,26 +1,129 @@
-// ALBAB FIRE — Core Configuration: Arsenal (8 Weapons + Grenade), 6 ALBAB Skins, POIs, Ranks, Zones
+// ALBAB FIRE PRO v3.0 — Configuration: 6 Heroes with Active/Passive Skills, Pro Settings, 8 Weapons, POIs, Ranks
 
 export const MAP_RADIUS = 235;
 export const PLANE_ALTITUDE = 138;
 export const AUTO_CHUTE_AGL = 32;
-export const MAX_HP = 200;
+export const BASE_MAX_HP = 200;
+
+export const DEFAULT_SETTINGS = {
+  // Grafis
+  quality: "high",          // 'low' | 'medium' | 'high'
+  fpsLimit: 60,             // 30 | 60 | 0 (max)
+  showFps: true,
+  fov: 65,                  // 55 - 80
+  autoFullscreen: false,
+  lockLandscape: true,
+  // Sensitivitas
+  sensGeneral: 100,         // 20 - 200 (%)
+  sensAds: 85,              // 20 - 200 (%)
+  sensSniper: 65,           // 20 - 200 (%)
+  aimAssist: "medium",      // 'off' | 'medium' | 'high'
+  invertY: false,
+  // Kontrol & HUD
+  autoLoot: true,
+  leftFireMode: "always",   // 'always' | 'ads' | 'off'
+  touchScale: 100,          // 80 - 130 (%)
+  touchOpacity: 85,         // 35 - 100 (%)
+  autoSprint: true,
+  crosshairStyle: "classic",// 'classic' | 'dot' | 'circle'
+  crosshairColor: "#ffffff",
+  // Audio
+  volMaster: 85,            // 0 - 100
+  volSfx: 90,               // 0 - 100
+  volBgm: 55,               // 0 - 100
+  footstepsAudio: true,
+};
 
 export const OPENING_TIPS = [
-  "Tips: Cari Airdrop berasap merah untuk mendapatkan GROZA & AWM!",
+  "Tips: Aktifkan Skill Karakter [V] di saat genting untuk membalikkan keadaan!",
+  "Tips: Cari Airdrop berasap merah untuk senjata GROZA ★ & Vest Lv.3!",
+  "Tips: Aktifkan mode Fullscreen [⛶] dan atur Sensitivitas di menu Pengaturan!",
   "Tips: Pasang Gloo Wall [G] seketika saat ditembak di area terbuka!",
   "Tips: Kendarai Buggy di jalanan Pulau ALBAB untuk kabur dari Zona Biru!",
-  "Tips: Lempar Granat [Q] ke balik tembok atau Gloo Wall musuh!",
-  "Tips: Arahkan tembakan ke kepala untuk HEADSHOT dengan damage hingga 2.5x!",
-  "Tips: Undang teman di Room Mabar dan pilih mode SQUAD untuk main 1 tim!",
+  "Tips: Lempar Granat [Q] untuk menghancurkan Gloo Wall & musuh di baliknya!",
+  "Tips: Di Room Mabar, pilih mode SQUAD agar semua teman jadi 1 tim!",
 ];
 
+// 6 Professional ALBAB Heroes with unique visual gear, stats, Active Skill & Passive Bonus
 export const SKINS = [
-  { id: 0, name: "ALBAB COMMANDER", short: "ALBAB", primary: 0xff8c00, secondary: 0x1a1f2e, accent: 0xffd700, helmet: 0x222838, visor: 0xffcc00 },
-  { id: 1, name: "CYBER STRIKER", short: "CYBER", primary: 0x00d4ff, secondary: 0x122238, accent: 0x7efaff, helmet: 0x182b47, visor: 0x00f5ff },
-  { id: 2, name: "VIPER JUNGLE", short: "VIPER", primary: 0x2ecc71, secondary: 0x182e20, accent: 0xa3ff7a, helmet: 0x213b28, visor: 0x5eff88 },
-  { id: 3, name: "SHADOW REAPER", short: "SHADOW", primary: 0xd946ef, secondary: 0x221330, accent: 0xff94ff, helmet: 0x2c1842, visor: 0xf472ff },
-  { id: 4, name: "CRIMSON FURY", short: "CRIMSON", primary: 0xe62946, secondary: 0x241418, accent: 0xff758f, helmet: 0x2e171d, visor: 0xff3b5c },
-  { id: 5, name: "PHANTOM GHOST", short: "PHANTOM", primary: 0xe2e8f0, secondary: 0x334155, accent: 0x38bdf8, helmet: 0x1e293b, visor: 0x38bdf8 },
+  {
+    id: 0, name: "ALBAB COMMANDER", short: "ALBAB", role: "LEADER • SUPPORT",
+    primary: 0xff8c00, secondary: 0x1a1f2e, accent: 0xffd700, helmet: 0x222838, visor: 0xffcc00,
+    accessory: "cape",
+    stats: { hp: 85, speed: 80, armor: 85, power: 85 },
+    skill: {
+      id: "aura_albab", name: "AURA ALBAB", icon: "✨", color: "#ffb800",
+      cooldown: 25, duration: 6,
+      desc: "Menciptakan aura emas 6 detik: pulihkan +8 HP/dtk (termasuk rekan Squad) & +18% kecepatan lari.",
+    },
+    passive: "Mulai match dengan +1 Gloo Wall ekstra.",
+    lore: "Komandan legendaris Pulau ALBAB yang memimpin pasukan bertahan sampai Booyah.",
+  },
+  {
+    id: 1, name: "CYBER STRIKER", short: "CYBER", role: "DEFENDER • SHIELD",
+    primary: 0x00d4ff, secondary: 0x112238, accent: 0x7efaff, helmet: 0x162b47, visor: 0x00f5ff,
+    accessory: "wings",
+    stats: { hp: 85, speed: 82, armor: 95, power: 80 },
+    skill: {
+      id: "cyber_dome", name: "PERISAI CYBER", icon: "🛡️", color: "#00e5ff",
+      cooldown: 28, duration: 5,
+      desc: "Mengaktifkan Kubah Energi 5 detik yang meredam 75% damage musuh & menambah kecepatan gerak.",
+    },
+    passive: "Kecepatan reload senjata +22% lebih cepat.",
+    lore: "Prajurit futuristik dengan teknologi kubah pelindung energi ALBAB.",
+  },
+  {
+    id: 2, name: "VIPER JUNGLE", short: "VIPER", role: "FLANKER • RUSHER",
+    primary: 0x2ecc71, secondary: 0x162e1e, accent: 0xa3ff7a, helmet: 0x1f3b27, visor: 0x5eff88,
+    accessory: "scarf",
+    stats: { hp: 78, speed: 98, armor: 76, power: 84 },
+    skill: {
+      id: "viper_dash", name: "SPRINT KILAT", icon: "⚡", color: "#2ee568",
+      cooldown: 18, duration: 5,
+      desc: "Lonjakan adrenalin +45% kecepatan lari & lompatan lebih tinggi selama 5 detik.",
+    },
+    passive: "Kecepatan gerak permanen +12%.",
+    lore: "Pelari tercepat di rimba Pulau ALBAB, ahli menyergap musuh dari samping.",
+  },
+  {
+    id: 3, name: "SHADOW REAPER", short: "SHADOW", role: "ASSASSIN • STEALTH",
+    primary: 0xd946ef, secondary: 0x221330, accent: 0xff94ff, helmet: 0x2c1842, visor: 0xf472ff,
+    accessory: "horns",
+    stats: { hp: 80, speed: 90, armor: 78, power: 92 },
+    skill: {
+      id: "shadow_cloak", name: "BAYANGAN GHOST", icon: "👻", color: "#e040fb",
+      cooldown: 26, duration: 5,
+      desc: "Kamufase semi-transparan selama 5 detik & tembakan pertama menghasilkan +35% damage!",
+    },
+    passive: "Pulihkan +35 HP instan setiap kali mengeliminasi musuh.",
+    lore: "Pembunuh senyap yang menghilang di balik bayangan sebelum menyerang.",
+  },
+  {
+    id: 4, name: "CRIMSON FURY", short: "CRIMSON", role: "BRAWLER • HEAVY",
+    primary: 0xe62946, secondary: 0x241418, accent: 0xff758f, helmet: 0x2e171d, visor: 0xff3b5c,
+    accessory: "plates",
+    stats: { hp: 98, speed: 76, armor: 92, power: 94 },
+    skill: {
+      id: "crimson_rage", name: "AMUKAN API", icon: "🔥", color: "#ff334b",
+      cooldown: 24, duration: 6,
+      desc: "Mode Berserk 6 detik: +28% damage senjata & +25% kecepatan tembak (fire rate)!",
+    },
+    passive: "Max HP permanen +25 (total 225 HP).",
+    lore: "Petarung jarak dekat berhati baja yang tak gentar menembus hujan peluru.",
+  },
+  {
+    id: 5, name: "PHANTOM GHOST", short: "PHANTOM", role: "SNIPER • RECON",
+    primary: 0xe2e8f0, secondary: 0x334155, accent: 0x38bdf8, helmet: 0x1e293b, visor: 0x38bdf8,
+    accessory: "antenna",
+    stats: { hp: 80, speed: 84, armor: 82, power: 96 },
+    skill: {
+      id: "phantom_scan", name: "RADAR PHANTOM", icon: "📡", color: "#38bdf8",
+      cooldown: 22, duration: 6,
+      desc: "Memindai seluruh musuh dalam radius 120m di Minimap & Peta Besar selama 6 detik.",
+    },
+    passive: "+20% bonus damage Headshot & recoil senjata -20%.",
+    lore: "Penembak jitu elit dengan sistem radar taktis jarak jauh.",
+  },
 ];
 
 export const WEAPONS = {
@@ -120,9 +223,7 @@ export const RANK_TIERS = [
 export function getRankFromCareer(career) {
   const pts = (career.booyah || 0) * 100 + (career.kills || 0) * 20 + (career.matches || 0) * 15;
   let rank = RANK_TIERS[0].name;
-  for (const t of RANK_TIERS) {
-    if (pts >= t.minPts) rank = t.name;
-  }
+  for (const t of RANK_TIERS) if (pts >= t.minPts) rank = t.name;
   return rank;
 }
 

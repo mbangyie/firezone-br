@@ -1,14 +1,14 @@
-// ALBAB FIRE — Upgraded 3D Battle Royale Engine
-// Features: Parachute Drop, 8 Weapons, Frag Grenades, Airdrops, Drivable Buggies, Death Boxes, Squad Mode, Bots, Compass & Full Map
+// ALBAB FIRE PRO v3.0 — Complete 3D Battle Royale Engine
+// Features: 6 Hero Active/Passive Skills, Aim Assist, Particle VFX, Camera Shake, Footsteps, Full Settings, Parachute, 8 Weapons, Grenades, Airdrops, Buggies, Squad Mode
 import * as THREE from "../vendor/three.module.js";
 import {
-  MAP_RADIUS, PLANE_ALTITUDE, AUTO_CHUTE_AGL, MAX_HP,
-  WEAPONS, POIS, ZONE_PHASES, BOT_NAMES, createRNG,
+  MAP_RADIUS, PLANE_ALTITUDE, AUTO_CHUTE_AGL, BASE_MAX_HP, DEFAULT_SETTINGS,
+  SKINS, WEAPONS, POIS, ZONE_PHASES, BOT_NAMES, createRNG,
 } from "./config.js";
 import { IslandMap, getTerrainHeight } from "./map.js";
 import {
   createCharacterRig, createCargoPlane, createVehicleBuggy,
-  createAirdropCrate, createLootMesh,
+  createAirdropCrate, createLootMesh, ParticlePool,
 } from "./entities.js";
 import { getTextures } from "./textures.js";
 import { sound } from "./audio.js";
@@ -23,19 +23,21 @@ export class BattleRoyaleGame {
     this.net = net;
     this.ui = uiCallbacks;
 
+    this.settings = { ...DEFAULT_SETTINGS };
     this.renderer = null;
-    this.highQuality = true;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 680);
+    this.particles = new ParticlePool(this.scene);
 
     canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
 
-    this.mode = "lobby"; // 'lobby' | 'match'
+    this.mode = "lobby";
     this.isOfflineSolo = false;
     this.isSquadMode = false;
     this.localId = net.playerId;
-    this.localName = "Survivor";
+    this.localName = "ALBAB_Player";
     this.localSkin = 0;
+    this.lobbyWeaponId = "GROZA";
 
     this.map = null;
     this.plane = null;
@@ -47,7 +49,6 @@ export class BattleRoyaleGame {
     this.grenades = [];
     this.explosions = [];
     this.tracers = [];
-    this.sparks = [];
     this.radarPings = [];
 
     this.zone = {
@@ -69,10 +70,22 @@ export class BattleRoyaleGame {
     this.fireCooldown = 0;
     this.reloadState = { active: false, timer: 0, duration: 1.5 };
     this.healState = { active: false, timer: 0, duration: 3.0 };
+    this.skillState = { active: false, timer: 0, cooldown: 0, firstShotBoost: false };
     this.recoilPitch = 0;
     this.spreadBloom = 0;
     this.damageFlash = 0;
+    this.screenShake = 0;
     this.damageArc = { timer: 0, angleDeg: 0 };
+
+    // Audio & FPS telemetry timers
+    this.stepSoundAcc = 0;
+    this.engineSoundAcc = 0;
+    this.heartbeatAcc = 0;
+    this.auraHealAcc = 0;
+    this.fpsFrameCount = 0;
+    this.fpsLastCheck = performance.now();
+    this.currentFps = 60;
+    this.lastRenderTime = 0;
 
     this.matchStartTime = 0;
     this.firstBloodDone = false;
@@ -106,14 +119,18 @@ export class BattleRoyaleGame {
     }, 30);
   }
 
-  setQuality(high) {
-    this.highQuality = !!high;
+  applySettings(newSettings) {
+    this.settings = { ...this.settings, ...newSettings };
     this._applyQuality();
   }
 
   _applyQuality() {
     if (!this.renderer) return;
-    const pr = this.highQuality ? Math.min(window.devicePixelRatio || 1, 1.75) : 1.0;
+    const dpr = window.devicePixelRatio || 1;
+    let pr = 1.0;
+    if (this.settings.quality === "low") pr = 0.85;
+    else if (this.settings.quality === "medium") pr = Math.min(dpr, 1.25);
+    else pr = Math.min(dpr, 1.75);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
@@ -129,6 +146,18 @@ export class BattleRoyaleGame {
     this.lobbyHeroRot += deltaX * 0.012;
   }
 
+  setLobbyWeapon(weaponId) {
+    this.lobbyWeaponId = weaponId;
+    if (this.lobbyRig) this.lobbyRig.setWeapon(weaponId);
+  }
+
+  triggerLobbyEmote(type) {
+    if (this.lobbyRig) {
+      this.lobbyRig.triggerEmote(type);
+      sound.playSkill(type === "jump" ? "viper_dash" : "aura_albab");
+    }
+  }
+
   _setupLobbyPreview() {
     this.mode = "lobby";
     this._clearMatchEntities();
@@ -141,15 +170,11 @@ export class BattleRoyaleGame {
 
     this.lobbyStage = new THREE.Group();
     const hemi = new THREE.HemisphereLight(0xffe6ba, 0x243347, 1.15);
-    const sun = new THREE.DirectionalLight(0xffd79a, 1.55);
-    sun.position.set(6, 12, 10);
-    const rim = new THREE.DirectionalLight(0x00e5ff, 0.9);
-    rim.position.set(-8, 6, -7);
-    const fireLight = new THREE.DirectionalLight(0xff5500, 0.65);
-    fireLight.position.set(5, 2, -6);
+    const sun = new THREE.DirectionalLight(0xffd79a, 1.55); sun.position.set(6, 12, 10);
+    const rim = new THREE.DirectionalLight(0x00e5ff, 0.9); rim.position.set(-8, 6, -7);
+    const fireLight = new THREE.DirectionalLight(0xff5500, 0.65); fireLight.position.set(5, 2, -6);
     this.lobbyStage.add(hemi, sun, rim, fireLight);
 
-    // ALBAB FIRE Glowing Hexagonal Hero Pedestal
     const ped = new THREE.Mesh(
       new THREE.CylinderGeometry(1.75, 2.25, 0.36, 18),
       new THREE.MeshLambertMaterial({ map: tex.padTex })
@@ -173,29 +198,21 @@ export class BattleRoyaleGame {
     this.lobbyCyanRing.position.y = -0.18;
     this.lobbyStage.add(this.lobbyCyanRing);
 
-    const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(42, 28),
-      new THREE.MeshLambertMaterial({ color: 0x182334 })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.37;
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(42, 28), new THREE.MeshLambertMaterial({ color: 0x182334 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.37;
     this.lobbyStage.add(floor);
 
-    // Background ALBAB crates & tactical supply backdrop
     const crateMat = new THREE.MeshLambertMaterial({ map: tex.crateTex });
     const airdropMat = new THREE.MeshLambertMaterial({ map: tex.airdropTex });
     [[-3.2, 0.5, -2.8], [3.4, 0.65, -3.4], [2.2, 0.38, -4.1]].forEach(([x, s, z]) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(s * 2, s * 2, s * 2), crateMat);
-      m.position.set(x, s - 0.36, z);
-      m.rotation.y = x * 0.45;
+      m.position.set(x, s - 0.36, z); m.rotation.y = x * 0.45;
       this.lobbyStage.add(m);
     });
     const bgDrop = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), airdropMat);
-    bgDrop.position.set(-2.6, 0.34, -4.4);
-    bgDrop.rotation.y = 0.55;
+    bgDrop.position.set(-2.6, 0.34, -4.4); bgDrop.rotation.y = 0.55;
     this.lobbyStage.add(bgDrop);
 
-    // Floating glowing ember cubes rising around ALBAB hero
     this.lobbyEmbers = [];
     const emberMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
     const emberGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
@@ -210,7 +227,7 @@ export class BattleRoyaleGame {
     this.scene.add(this.lobbyStage);
 
     this.lobbyRig = createCharacterRig(this.localSkin, "", false, false);
-    this.lobbyRig.setWeapon("GROZA");
+    this.lobbyRig.setWeapon(this.lobbyWeaponId);
     this.lobbyRig.root.position.set(0, 0, 0);
     this.scene.add(this.lobbyRig.root);
     this.lobbyAngle = 0;
@@ -219,13 +236,13 @@ export class BattleRoyaleGame {
   }
 
   setLocalProfile(name, skin) {
-    this.localName = (name || "Survivor").trim().slice(0, 14) || "Survivor";
+    this.localName = (name || "ALBAB_Player").trim().slice(0, 14) || "ALBAB_Player";
     this.localSkin = skin;
     if (this.mode === "lobby" && this.lobbyRig) {
       const pos = this.lobbyRig.root.position.clone();
       this.scene.remove(this.lobbyRig.root);
       this.lobbyRig = createCharacterRig(this.localSkin, "", false, false);
-      this.lobbyRig.setWeapon("GROZA");
+      this.lobbyRig.setWeapon(this.lobbyWeaponId);
       this.lobbyRig.root.position.copy(pos);
       this.scene.add(this.lobbyRig.root);
     }
@@ -249,8 +266,7 @@ export class BattleRoyaleGame {
     this.explosions = [];
     for (const tr of this.tracers) this.scene.remove(tr.line);
     this.tracers = [];
-    for (const sp of this.sparks) this.scene.remove(sp.mesh);
-    this.sparks = [];
+    this.particles.clear();
     this.radarPings = [];
   }
 
@@ -268,8 +284,7 @@ export class BattleRoyaleGame {
 
     const ang = rng() * Math.PI * 2;
     const offset = (rng() - 0.5) * 75;
-    const perpX = -Math.sin(ang) * offset;
-    const perpZ = Math.cos(ang) * offset;
+    const perpX = -Math.sin(ang) * offset, perpZ = Math.cos(ang) * offset;
     const span = MAP_RADIUS + 140;
     const plane = {
       sx: -Math.cos(ang) * span + perpX, sz: -Math.sin(ang) * span + perpZ,
@@ -284,22 +299,14 @@ export class BattleRoyaleGame {
       if (used.has(bName)) bName = bName + (i + 1);
       used.add(bName);
       bots.push({
-        id: "bot_" + i,
-        name: bName,
-        skin: Math.floor(rng() * 6),
-        isBot: true,
-        team: "bot_" + i,
-        jumpT: 0.14 + rng() * 0.68,
+        id: "bot_" + i, name: bName, skin: Math.floor(rng() * 6),
+        isBot: true, team: "bot_" + i, jumpT: 0.14 + rng() * 0.68,
       });
     }
 
     const zAng = rng() * Math.PI * 2;
     const zDist = rng() * 55;
-    const players = humanPlayers.map((p) => ({
-      ...p,
-      team: isSquadMode ? "SQUAD_ALBAB" : p.id,
-    }));
-
+    const players = humanPlayers.map((p) => ({ ...p, team: isSquadMode ? "SQUAD_ALBAB" : p.id }));
     return { seed, isSquadMode, plane, players, bots, initZone: { nx: Math.cos(zAng) * zDist, nz: Math.sin(zAng) * zDist } };
   }
 
@@ -320,16 +327,13 @@ export class BattleRoyaleGame {
     this._clearMatchEntities();
     if (this.map) this.map.dispose();
     this.map = new IslandMap(this.scene, config.seed);
-
     this._spawnMapLoot(config.seed);
     this._spawnVehicles();
 
-    // ALBAB-01 Cargo Plane
     this.planeData = { ...config.plane, elapsed: 0 };
     this.plane = createCargoPlane();
     this.plane.mesh.position.set(this.planeData.sx, PLANE_ALTITUDE, this.planeData.sz);
-    const dx = this.planeData.ex - this.planeData.sx;
-    const dz = this.planeData.ez - this.planeData.sz;
+    const dx = this.planeData.ex - this.planeData.sx, dz = this.planeData.ez - this.planeData.sz;
     const planeYaw = Math.atan2(-dx, -dz);
     this.plane.mesh.rotation.y = planeYaw;
     this.scene.add(this.plane.mesh);
@@ -343,15 +347,18 @@ export class BattleRoyaleGame {
     };
     this.map.updateSafeZoneVisual(this.zone.cx, this.zone.cz, this.zone.r);
 
+    // Apply Hero Passive starting bonuses (ALBAB COMMANDER gets +1 Gloo Wall!)
+    const myHero = SKINS[this.localSkin % SKINS.length] || SKINS[0];
     this.inventory = {
       slots: [null, null, { id: "USP", ammo: WEAPONS.USP.magSize, reserve: 999 }],
       activeSlot: 2,
       medkits: 1,
-      glooCount: 2,
+      glooCount: myHero.id === 0 ? 3 : 2,
       grenades: 2,
     };
     this.reloadState = { active: false, timer: 0, duration: 1.5 };
     this.healState = { active: false, timer: 0, duration: 3.0 };
+    this.skillState = { active: false, timer: 0, cooldown: 0, firstShotBoost: false };
     this.fireCooldown = 0;
 
     const myTeam = this.isSquadMode ? "SQUAD_ALBAB" : this.localId;
@@ -368,6 +375,9 @@ export class BattleRoyaleGame {
       rig.root.visible = false;
       this.scene.add(rig.root);
 
+      // CRIMSON FURY passive: +25 Max HP (225 HP)!
+      const unitMaxHp = (u.skin % SKINS.length) === 4 ? BASE_MAX_HP + 25 : BASE_MAX_HP;
+
       this.combatants.set(u.id, {
         id: u.id, name: u.name, skin: u.skin, isBot: !!u.isBot, isLocal,
         team: u.team || u.id, isTeammate,
@@ -375,7 +385,8 @@ export class BattleRoyaleGame {
         x: this.planeData.sx, y: PLANE_ALTITUDE, z: this.planeData.sz,
         vx: 0, vy: 0, vz: 0, yaw: planeYaw, pitch: 0,
         tx: this.planeData.sx, ty: PLANE_ALTITUDE, tz: this.planeData.sz, tyaw: planeYaw,
-        hp: MAX_HP, armor: 0, vestLv: 0, weaponId: "USP", crouch: false,
+        hp: unitMaxHp, maxHp: unitMaxHp, armor: 0, vestLv: 0, weaponId: "USP", crouch: false,
+        activeSkill: "", skillTimer: 0,
         rig, jumpT: u.jumpT || 0.4,
         aiTimer: 0, aiFireCd: 0, aiStrafeDir: Math.random() > 0.5 ? 1 : -1,
         aiTargetPos: null, aiGlooUsed: false, kills: 0,
@@ -384,7 +395,7 @@ export class BattleRoyaleGame {
 
     this.camYaw = planeYaw;
     this.camPitch = 0.25;
-    this.ui.onMatchStarted(this.getAliveCount());
+    this.ui.onMatchStarted(this.getAliveCount(), myHero);
     this._syncHud();
   }
 
@@ -395,19 +406,11 @@ export class BattleRoyaleGame {
     for (const sp of this.map.lootSpawns) {
       const roll = rng();
       let item;
-      if (roll < 0.48) {
-        const wId = weaponPool[Math.floor(rng() * weaponPool.length)];
-        item = { id: "l" + idCounter++, type: "weapon", weaponId: wId, x: sp.x, y: sp.y, z: sp.z };
-      } else if (roll < 0.66) {
-        item = { id: "l" + idCounter++, type: "medkit", amount: 1, x: sp.x, y: sp.y, z: sp.z };
-      } else if (roll < 0.8) {
-        const lv = rng() < 0.48 ? 1 : rng() < 0.8 ? 2 : 3;
-        item = { id: "l" + idCounter++, type: "vest", level: lv, x: sp.x, y: sp.y, z: sp.z };
-      } else if (roll < 0.91) {
-        item = { id: "l" + idCounter++, type: "gloo", amount: 2, x: sp.x, y: sp.y, z: sp.z };
-      } else {
-        item = { id: "l" + idCounter++, type: "grenade", amount: 2, x: sp.x, y: sp.y, z: sp.z };
-      }
+      if (roll < 0.48) item = { id: "l" + idCounter++, type: "weapon", weaponId: weaponPool[Math.floor(rng() * weaponPool.length)], x: sp.x, y: sp.y, z: sp.z };
+      else if (roll < 0.66) item = { id: "l" + idCounter++, type: "medkit", amount: 1, x: sp.x, y: sp.y, z: sp.z };
+      else if (roll < 0.8) item = { id: "l" + idCounter++, type: "vest", level: rng() < 0.48 ? 1 : rng() < 0.8 ? 2 : 3, x: sp.x, y: sp.y, z: sp.z };
+      else if (roll < 0.91) item = { id: "l" + idCounter++, type: "gloo", amount: 2, x: sp.x, y: sp.y, z: sp.z };
+      else item = { id: "l" + idCounter++, type: "grenade", amount: 2, x: sp.x, y: sp.y, z: sp.z };
       const meshObj = createLootMesh(item);
       this.scene.add(meshObj.group);
       this.lootItems.set(item.id, { ...item, meshObj });
@@ -421,11 +424,7 @@ export class BattleRoyaleGame {
       obj.mesh.position.set(sp.x, sp.y, sp.z);
       obj.mesh.rotation.y = sp.yaw;
       this.scene.add(obj.mesh);
-      this.vehicles.set(id, {
-        id, x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw,
-        tx: sp.x, tz: sp.z, tyaw: sp.yaw,
-        speed: 0, driverId: null, obj,
-      });
+      this.vehicles.set(id, { id, x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, tx: sp.x, tz: sp.z, tyaw: sp.yaw, speed: 0, driverId: null, obj });
     });
   }
 
@@ -441,31 +440,44 @@ export class BattleRoyaleGame {
 
   get isAuthority() { return this.isOfflineSolo || this.net.isHost; }
   getLocalPlayer() { return this.combatants.get(this.localId) || null; }
+  getLocalHero() { return SKINS[this.localSkin % SKINS.length] || SKINS[0]; }
+  getAliveCount() { let n = 0; for (const c of this.combatants.values()) if (c.alive) n++; return n; }
+  isFriendly(a, b) { return !!(a && b && a.id !== b.id && this.isSquadMode && a.team === b.team); }
 
-  getAliveCount() {
-    let n = 0;
-    for (const c of this.combatants.values()) if (c.alive) n++;
-    return n;
-  }
+  // ==================== ACTIVE HERO SKILL [V] ====================
+  activateHeroSkill() {
+    const p = this.getLocalPlayer();
+    if (!p || !p.alive || p.state !== "playing") return;
+    if (this.skillState.active || this.skillState.cooldown > 0) return;
 
-  isFriendly(a, b) {
-    if (!a || !b || a.id === b.id) return false;
-    return this.isSquadMode && a.team === b.team;
+    const hero = this.getLocalHero();
+    const sk = hero.skill;
+    this.skillState = {
+      active: true,
+      timer: sk.duration,
+      cooldown: sk.cooldown,
+      firstShotBoost: sk.id === "shadow_cloak",
+    };
+    p.activeSkill = sk.id;
+    p.skillTimer = sk.duration;
+    p.rig.setSkillFX(sk.id);
+    sound.playSkill(sk.id);
+    this.particles.burst(p.x, p.y + 1.1, p.z, hero.primary, 12, 6, 4, 0.55, 1.3);
+    this.ui.flashStreak(`${sk.icon} ${sk.name} AKTIF!`);
+
+    if (!this.isOfflineSolo) {
+      const msg = { t: "skill", id: p.id, skillId: sk.id, dur: sk.duration };
+      if (this.net.isHost) this.net.broadcast(msg); else this.net.sendToHost(msg);
+    }
+    this._syncHud();
   }
 
   // ==================== PLAYER ACTIONS ====================
   triggerDropAction() {
     const p = this.getLocalPlayer();
     if (!p || !p.alive) return;
-    if (p.state === "in_plane") {
-      p.state = "skydiving";
-      p.rig.root.visible = true;
-      p.vy = -12;
-      sound.playParachuteOpen();
-    } else if (p.state === "skydiving") {
-      p.state = "parachuting";
-      sound.playParachuteOpen();
-    }
+    if (p.state === "in_plane") { p.state = "skydiving"; p.rig.root.visible = true; p.vy = -12; sound.playParachuteOpen(); }
+    else if (p.state === "skydiving") { p.state = "parachuting"; sound.playParachuteOpen(); }
   }
 
   toggleVehicle() {
@@ -474,25 +486,17 @@ export class BattleRoyaleGame {
     if (p.state === "driving" && p.vehicleId) {
       const v = this.vehicles.get(p.vehicleId);
       if (v) {
-        v.driverId = null;
-        v.speed = 0;
-        p.x = v.x + Math.cos(v.yaw) * 2.5;
-        p.z = v.z - Math.sin(v.yaw) * 2.5;
-        p.y = getTerrainHeight(p.x, p.z);
+        v.driverId = null; v.speed = 0;
+        p.x = v.x + Math.cos(v.yaw) * 2.5; p.z = v.z - Math.sin(v.yaw) * 2.5; p.y = getTerrainHeight(p.x, p.z);
       }
-      p.vehicleId = null;
-      p.state = "playing";
+      p.vehicleId = null; p.state = "playing";
       return;
     }
     if (p.state !== "playing") return;
-
     const nearV = this._findNearestVehicle(p);
     if (nearV && !nearV.driverId) {
-      nearV.driverId = p.id;
-      p.vehicleId = nearV.id;
-      p.state = "driving";
-      this.healState.active = false;
-      this.input.ads = false;
+      nearV.driverId = p.id; p.vehicleId = nearV.id; p.state = "driving";
+      this.healState.active = false; this.input.ads = false;
       sound.playPickup();
     }
   }
@@ -501,24 +505,17 @@ export class BattleRoyaleGame {
     let best = null, bestD = 4.8;
     for (const v of this.vehicles.values()) {
       const d = Math.hypot(v.x - p.x, v.z - p.z);
-      if (d < bestD && (!v.driverId || v.driverId === p.id)) {
-        bestD = d;
-        best = v;
-      }
+      if (d < bestD && (!v.driverId || v.driverId === p.id)) { bestD = d; best = v; }
     }
     return best;
   }
 
   switchWeaponSlot(idx) {
-    if (idx < 0 || idx > 2 || !this.inventory.slots[idx]) return;
-    if (this.inventory.activeSlot === idx) return;
+    if (idx < 0 || idx > 2 || !this.inventory.slots[idx] || this.inventory.activeSlot === idx) return;
     this.inventory.activeSlot = idx;
     this.reloadState.active = false;
     const p = this.getLocalPlayer();
-    if (p) {
-      p.weaponId = this.inventory.slots[idx].id;
-      p.rig.setWeapon(p.weaponId);
-    }
+    if (p) { p.weaponId = this.inventory.slots[idx].id; p.rig.setWeapon(p.weaponId); }
     this._syncHud();
   }
 
@@ -529,14 +526,17 @@ export class BattleRoyaleGame {
     if (!slot) return;
     const w = WEAPONS[slot.id];
     if (slot.ammo >= w.magSize || (!w.infiniteReserve && slot.reserve <= 0)) return;
-    this.reloadState = { active: true, timer: w.reloadTime, duration: w.reloadTime };
+    // CYBER STRIKER passive: 22% faster reload!
+    const mult = this.getLocalHero().id === 1 ? 0.78 : 1.0;
+    const dur = w.reloadTime * mult;
+    this.reloadState = { active: true, timer: dur, duration: dur };
     sound.playReload();
   }
 
   startHeal() {
     const p = this.getLocalPlayer();
     if (!p || !p.alive || p.state !== "playing") return;
-    if (this.healState.active || this.inventory.medkits <= 0 || p.hp >= MAX_HP) return;
+    if (this.healState.active || this.inventory.medkits <= 0 || p.hp >= p.maxHp) return;
     this.healState = { active: true, timer: 3.0, duration: 3.0 };
     sound.playPickup();
   }
@@ -551,6 +551,7 @@ export class BattleRoyaleGame {
     const gy = getTerrainHeight(gx, gz);
     const gid = "gw_" + this.localId + "_" + Date.now().toString(36);
     this.map.addGlooWall(gid, gx, gy, gz, this.camYaw);
+    this.particles.burst(gx, gy + 1.2, gz, 0x5ce8ff, 8, 4.5, 10, 0.4, 1.1);
     sound.playGlooWall();
     if (!this.isOfflineSolo) {
       const msg = { t: "gloo", id: gid, x: gx, y: gy, z: gz, yaw: this.camYaw };
@@ -569,7 +570,6 @@ export class BattleRoyaleGame {
     const vx = dir.x * 23, vy = Math.max(4.5, dir.y * 23 + 6.5), vz = dir.z * 23;
     this._spawnGrenade(p.id, ox, oy, oz, vx, vy, vz);
     sound.playPickup();
-
     if (!this.isOfflineSolo) {
       const msg = { t: "nade", id: p.id, ox: +ox.toFixed(1), oy: +oy.toFixed(1), oz: +oz.toFixed(1), vx: +vx.toFixed(1), vy: +vy.toFixed(1), vz: +vz.toFixed(1) };
       if (this.net.isHost) this.net.broadcast(msg); else this.net.sendToHost(msg);
@@ -589,72 +589,51 @@ export class BattleRoyaleGame {
 
   _spawnExplosionFX(x, y, z) {
     const lp = this.getLocalPlayer();
-    sound.playExplosion(lp ? Math.hypot(x - lp.x, z - lp.z) : 30);
+    const dist = lp ? Math.hypot(x - lp.x, z - lp.z) : 40;
+    sound.playExplosion(dist);
+    if (dist < 45) this.screenShake = Math.max(this.screenShake, (1 - dist / 45) * 0.45);
+    this.particles.burst(x, y + 1.0, z, 0xff7700, 14, 12, 16, 0.65, 1.6);
 
     const group = new THREE.Group();
     group.position.set(x, y + 0.8, z);
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(1.2, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.95 })
-    );
-    const fire = new THREE.Mesh(
-      new THREE.SphereGeometry(2.1, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xff4500, transparent: true, opacity: 0.72 })
-    );
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(1.5, 2.3, 20),
-      new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
-    );
+    const core = new THREE.Mesh(new THREE.SphereGeometry(1.2, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.95 }));
+    const fire = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4500, transparent: true, opacity: 0.72 }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.3, 20), new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
     group.add(core, fire, ring);
     this.scene.add(group);
     this.explosions.push({ group, core, fire, ring, age: 0, maxAge: 0.55 });
   }
 
-  _spawnImpactSpark(pos, color = 0xffdd55) {
-    const mesh = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.18, 0),
-      new THREE.MeshBasicMaterial({ color })
-    );
-    mesh.position.copy(pos);
-    this.scene.add(mesh);
-    this.sparks.push({ mesh, ttl: 0.14 });
-  }
-
   tryPickupNearby(manual = false) {
     const p = this.getLocalPlayer();
     if (!p || !p.alive || p.state !== "playing") return null;
 
-    // 1. Check nearby landed Airdrop first!
     for (const ad of this.airdrops.values()) {
       if (ad.landed && !ad.opened && Math.hypot(ad.x - p.x, ad.z - p.z) < 4.2) {
-        if (manual) {
-          this._claimAirdrop(ad);
-        }
+        if (manual) this._claimAirdrop(ad);
         return { type: "airdrop", id: ad.id };
       }
     }
 
-    // 2. Check ground loot & deathboxes
     let best = null, bestDist = 3.4;
     for (const item of this.lootItems.values()) {
       const d = Math.hypot(item.x - p.x, item.z - p.z);
-      if (d < bestDist && Math.abs(item.y - p.y) < 3.0) {
-        bestDist = d;
-        best = item;
-      }
+      if (d < bestDist && Math.abs(item.y - p.y) < 3.0) { bestDist = d; best = item; }
     }
     if (!best) return null;
 
     let shouldAuto = false;
-    if (best.type === "medkit" && this.inventory.medkits < 6) shouldAuto = true;
-    else if (best.type === "gloo" && this.inventory.glooCount < 6) shouldAuto = true;
-    else if (best.type === "grenade" && this.inventory.grenades < 5) shouldAuto = true;
-    else if (best.type === "vest" && best.level > p.vestLv) shouldAuto = true;
-    else if (best.type === "deathbox") shouldAuto = true;
-    else if (best.type === "weapon") {
-      const hasSame = this.inventory.slots.some((s) => s && s.id === best.weaponId);
-      if (!hasSame && (!this.inventory.slots[0] || !this.inventory.slots[1])) shouldAuto = true;
+    if (this.settings.autoLoot) {
+      if (best.type === "medkit" && this.inventory.medkits < 6) shouldAuto = true;
+      else if (best.type === "gloo" && this.inventory.glooCount < 6) shouldAuto = true;
+      else if (best.type === "grenade" && this.inventory.grenades < 5) shouldAuto = true;
+      else if (best.type === "vest" && best.level > p.vestLv) shouldAuto = true;
+      else if (best.type === "deathbox") shouldAuto = true;
+      else if (best.type === "weapon") {
+        const hasSame = this.inventory.slots.some((s) => s && s.id === best.weaponId);
+        if (!hasSame && (!this.inventory.slots[0] || !this.inventory.slots[1])) shouldAuto = true;
+      }
     }
 
     if (manual || shouldAuto) this._requestLootPickup(best);
@@ -677,6 +656,7 @@ export class BattleRoyaleGame {
     if (!ad || ad.opened || !p || !p.alive) return;
     ad.opened = true;
     ad.obj.smoke.visible = false;
+    this.particles.burst(ad.x, ad.y + 1.5, ad.z, 0xffd700, 14, 7, 10, 0.6, 1.3);
 
     if (pid === this.localId) {
       sound.playBooyah();
@@ -691,9 +671,7 @@ export class BattleRoyaleGame {
       this.ui.flashAirdropAlert(`★ AIRDROP DIAMBIL: ${w.name} + VEST LV.3!`);
       this._syncHud();
     } else {
-      p.vestLv = 3; p.armor = 100;
-      p.weaponId = "GROZA";
-      p.rig.setWeapon("GROZA");
+      p.vestLv = 3; p.armor = 100; p.weaponId = "GROZA"; p.rig.setWeapon("GROZA");
     }
   }
 
@@ -701,9 +679,7 @@ export class BattleRoyaleGame {
     if (this.isAuthority) {
       this._applyLootPickup(this.localId, item.id);
       if (!this.isOfflineSolo) this.net.broadcast({ t: "lootOk", pid: this.localId, lid: item.id });
-    } else {
-      this.net.sendToHost({ t: "lootReq", pid: this.localId, lid: item.id });
-    }
+    } else this.net.sendToHost({ t: "lootReq", pid: this.localId, lid: item.id });
   }
 
   _applyLootPickup(pid, lid) {
@@ -720,31 +696,18 @@ export class BattleRoyaleGame {
       else if (item.type === "grenade") this.inventory.grenades = Math.min(6, this.inventory.grenades + (item.amount || 2));
       else if (item.type === "vest") {
         const lv = item.level || 1;
-        p.vestLv = Math.max(p.vestLv, lv);
-        p.armor = lv === 1 ? 45 : lv === 2 ? 75 : 100;
+        p.vestLv = Math.max(p.vestLv, lv); p.armor = lv === 1 ? 45 : lv === 2 ? 75 : 100;
       } else if (item.type === "deathbox") {
         this.inventory.medkits = Math.min(8, this.inventory.medkits + 1);
         this.inventory.glooCount = Math.min(8, this.inventory.glooCount + 1);
         this.inventory.grenades = Math.min(6, this.inventory.grenades + 1);
-        for (const s of this.inventory.slots) {
-          if (s && !WEAPONS[s.id].infiniteReserve) s.reserve += WEAPONS[s.id].magSize;
-        }
-        if (item.weaponId && item.weaponId !== "USP" && (!this.inventory.slots[0] || !this.inventory.slots[1])) {
-          this._equipPickedWeapon(item.weaponId);
-        }
-      } else if (item.type === "weapon") {
-        this._equipPickedWeapon(item.weaponId);
-      }
+        for (const s of this.inventory.slots) if (s && !WEAPONS[s.id].infiniteReserve) s.reserve += WEAPONS[s.id].magSize;
+        if (item.weaponId && item.weaponId !== "USP" && (!this.inventory.slots[0] || !this.inventory.slots[1])) this._equipPickedWeapon(item.weaponId);
+      } else if (item.type === "weapon") this._equipPickedWeapon(item.weaponId);
       this._syncHud();
     } else {
-      if (item.type === "vest") {
-        const lv = item.level || 1;
-        p.vestLv = Math.max(p.vestLv, lv);
-        p.armor = lv === 1 ? 45 : lv === 2 ? 75 : 100;
-      } else if (item.type === "weapon") {
-        p.weaponId = item.weaponId;
-        p.rig.setWeapon(item.weaponId);
-      }
+      if (item.type === "vest") { const lv = item.level || 1; p.vestLv = Math.max(p.vestLv, lv); p.armor = lv === 1 ? 45 : lv === 2 ? 75 : 100; }
+      else if (item.type === "weapon") { p.weaponId = item.weaponId; p.rig.setWeapon(item.weaponId); }
     }
   }
 
@@ -753,16 +716,52 @@ export class BattleRoyaleGame {
     if (!w) return;
     const existing = this.inventory.slots.find((s) => s && s.id === w.id);
     if (existing) { existing.reserve += w.magSize * 2; return; }
-    if (!this.inventory.slots[0]) {
-      this.inventory.slots[0] = { id: w.id, ammo: w.magSize, reserve: w.startReserve };
-      this.switchWeaponSlot(0);
-    } else if (!this.inventory.slots[1]) {
-      this.inventory.slots[1] = { id: w.id, ammo: w.magSize, reserve: w.startReserve };
-      if (this.inventory.activeSlot === 2) this.switchWeaponSlot(1);
-    } else {
-      const idx = this.inventory.activeSlot === 1 ? 1 : 0;
-      this.inventory.slots[idx] = { id: w.id, ammo: w.magSize, reserve: w.startReserve };
-      this.switchWeaponSlot(idx);
+    if (!this.inventory.slots[0]) { this.inventory.slots[0] = { id: w.id, ammo: w.magSize, reserve: w.startReserve }; this.switchWeaponSlot(0); }
+    else if (!this.inventory.slots[1]) { this.inventory.slots[1] = { id: w.id, ammo: w.magSize, reserve: w.startReserve }; if (this.inventory.activeSlot === 2) this.switchWeaponSlot(1); }
+    else { const idx = this.inventory.activeSlot === 1 ? 1 : 0; this.inventory.slots[idx] = { id: w.id, ammo: w.magSize, reserve: w.startReserve }; this.switchWeaponSlot(idx); }
+  }
+
+  // ==================== AIM ASSIST (MOBILE & PRO FEEL) ====================
+  _applyAimAssist(dt) {
+    if (this.settings.aimAssist === "off") return;
+    if (!this.input.fire && !this.input.ads) return;
+    const p = this.getLocalPlayer();
+    if (!p || !p.alive || p.state !== "playing") return;
+
+    const camOrigin = this.camera.position;
+    const camDir = new THREE.Vector3();
+    this.camera.getWorldDirection(camDir);
+    const maxAngle = this.settings.aimAssist === "high" ? 0.14 : 0.085;
+    const pullStrength = this.settings.aimAssist === "high" ? 9.5 : 5.5;
+
+    let bestTarget = null, bestDot = Math.cos(maxAngle);
+    for (const other of this.combatants.values()) {
+      if (!other.alive || other.id === p.id || other.state === "in_plane" || this.isFriendly(p, other)) continue;
+      if (other.activeSkill === "shadow_cloak") continue; // Stealth breaks aim assist!
+      const tgt = new THREE.Vector3(other.x, other.y + 1.35, other.z);
+      const toT = tgt.clone().sub(camOrigin);
+      const dist = toT.length();
+      if (dist > 110 || dist < 1.5) continue;
+      toT.divideScalar(dist);
+      const dot = camDir.dot(toT);
+      if (dot > bestDot) {
+        if (this.map.raycastWorld(camOrigin, toT, dist).distance >= dist - 1.0) {
+          bestDot = dot;
+          bestTarget = toT;
+        }
+      }
+    }
+
+    if (bestTarget) {
+      const targetYaw = Math.atan2(-bestTarget.x, -bestTarget.z);
+      const targetPitch = Math.asin(Math.max(-0.9, Math.min(0.9, -bestTarget.y)));
+      let dyaw = targetYaw - this.camYaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      const dpitch = targetPitch - this.camPitch;
+      const step = Math.min(1, dt * pullStrength);
+      this.camYaw += dyaw * step;
+      this.camPitch += dpitch * step;
     }
   }
 
@@ -777,12 +776,24 @@ export class BattleRoyaleGame {
 
     this.healState.active = false;
     slot.ammo--;
-    this.fireCooldown = w.fireRate;
-    this.recoilPitch += w.recoil * (this.input.ads ? 0.65 : 1.0);
+
+    const hero = this.getLocalHero();
+    const isRage = p.activeSkill === "crimson_rage";
+    const rateMult = isRage ? 0.78 : 1.0;
+    const recoilMult = hero.id === 5 ? 0.8 : 1.0; // PHANTOM GHOST -20% recoil!
+
+    this.fireCooldown = w.fireRate * rateMult;
+    this.recoilPitch += w.recoil * recoilMult * (this.input.ads ? 0.65 : 1.0);
     this.spreadBloom = Math.min(0.05, this.spreadBloom + 0.0075);
+    if (w.isSniper || w.id === "M1887") this.screenShake = Math.max(this.screenShake, 0.14);
 
     sound.playShot(w.id, 0);
     p.rig.triggerMuzzleFlash();
+
+    // Eject brass shell casing particle!
+    if (this.settings.quality !== "low") {
+      this.particles.burst(p.x + Math.cos(p.yaw) * 0.45, p.y + 1.45, p.z - Math.sin(p.yaw) * 0.45, 0xfbbf24, 1, 2.2, 16, 0.35, 0.45);
+    }
 
     const camOrigin = this.camera.position.clone();
     const camDir = new THREE.Vector3();
@@ -794,6 +805,13 @@ export class BattleRoyaleGame {
     const baseDir = aimPoint.sub(muzzleOrigin).normalize();
     const spread = (this.input.ads ? w.adsSpread : w.spread) + this.spreadBloom;
     const hitTotals = new Map();
+
+    let dmgMult = isRage ? 1.28 : 1.0;
+    if (this.skillState.firstShotBoost) {
+      dmgMult *= 1.35;
+      this.skillState.firstShotBoost = false;
+    }
+    const hsBonus = hero.id === 5 ? 1.2 : 1.0; // PHANTOM GHOST +20% HS!
 
     for (let pel = 0; pel < w.pellets; pel++) {
       const dir = baseDir.clone();
@@ -807,8 +825,7 @@ export class BattleRoyaleGame {
       let hitVictim = null, isHead = false;
 
       for (const other of this.combatants.values()) {
-        if (!other.alive || other.id === this.localId || other.state === "in_plane") continue;
-        if (this.isFriendly(p, other)) continue; // Squad friendly fire OFF!
+        if (!other.alive || other.id === this.localId || other.state === "in_plane" || this.isFriendly(p, other)) continue;
         const hTest = this._raySphere(muzzleOrigin, dir, other.x, other.y + (other.crouch ? 1.25 : 1.66), other.z, 0.36);
         if (hTest > 0 && hTest < maxT) { maxT = hTest; hitVictim = other; isHead = true; }
         const bTest = this._rayCylinder(muzzleOrigin, dir, other.x, other.y, other.z, 0.5, other.crouch ? 1.15 : 1.5);
@@ -828,23 +845,24 @@ export class BattleRoyaleGame {
       }
 
       if (hitVictim) {
-        this._spawnImpactSpark(endPos, isHead ? 0xff2a3c : 0xffe066);
-        const dmg = Math.round(w.damage * (isHead ? w.headshotMult : 1));
+        this.particles.burst(endPos.x, endPos.y, endPos.z, isHead ? 0xff2a3c : 0xffe066, 4, 4.5, 14, 0.25, 0.7);
+        const dmg = Math.round(w.damage * dmgMult * (isHead ? w.headshotMult * hsBonus : 1));
         const prev = hitTotals.get(hitVictim.id) || { dmg: 0, hs: false, pt: endPos };
         prev.dmg += dmg;
         if (isHead) prev.hs = true;
         prev.pt = endPos;
         hitTotals.set(hitVictim.id, prev);
       } else if (worldRes.collider && worldRes.collider.isGloo) {
-        this._spawnImpactSpark(endPos, 0x00e5ff);
         const gId = worldRes.collider.glooId;
-        this.map.damageGlooWall(gId, w.damage);
+        const broke = this.map.damageGlooWall(gId, w.damage * dmgMult);
+        this.particles.burst(endPos.x, endPos.y, endPos.z, 0x5ce8ff, broke ? 14 : 4, broke ? 8 : 4, 15, broke ? 0.5 : 0.25, broke ? 1.3 : 0.7);
+        if (broke) sound.playGlooShatter();
         if (!this.isOfflineSolo) {
-          const gm = { t: "glooHit", id: gId, dmg: w.damage };
+          const gm = { t: "glooHit", id: gId, dmg: Math.round(w.damage * dmgMult) };
           if (this.net.isHost) this.net.broadcast(gm); else this.net.sendToHost(gm);
         }
       } else if (worldRes.collider) {
-        this._spawnImpactSpark(endPos, 0xdbeafe);
+        this.particles.burst(endPos.x, endPos.y, endPos.z, 0xe2e8f0, 3, 3.8, 14, 0.22, 0.55);
       }
     }
 
@@ -903,11 +921,8 @@ export class BattleRoyaleGame {
     const lp = this.getLocalPlayer();
     const atk = this.combatants.get(attackerId);
     if (!lp || !atk) return;
-    const dx = atk.x - lp.x;
-    const dz = atk.z - lp.z;
-    const angleToAtk = Math.atan2(-dx, -dz);
-    const rel = angleToAtk - this.camYaw;
-    this.damageArc = { timer: 0.85, angleDeg: (-rel * 180) / Math.PI };
+    const angleToAtk = Math.atan2(-(atk.x - lp.x), -(atk.z - lp.z));
+    this.damageArc = { timer: 0.85, angleDeg: (-(angleToAtk - this.camYaw) * 180) / Math.PI };
   }
 
   _applyDamageAuthority(attackerId, victimId, rawDmg, isHead, weaponId) {
@@ -916,11 +931,17 @@ export class BattleRoyaleGame {
     if (!victim || !victim.alive) return;
     if (attacker && this.isFriendly(attacker, victim)) return;
 
-    let hpDmg = rawDmg;
+    // CYBER STRIKER Force Dome blocks 75% incoming enemy weapon damage!
+    let effDmg = rawDmg;
+    if (victim.activeSkill === "cyber_dome" && weaponId !== "ZONE") {
+      effDmg = Math.max(1, Math.round(rawDmg * 0.25));
+    }
+
+    let hpDmg = effDmg;
     if (victim.armor > 0 && !isHead && weaponId !== "ZONE") {
-      const absorbed = Math.min(victim.armor, Math.round(rawDmg * 0.42));
+      const absorbed = Math.min(victim.armor, Math.round(effDmg * 0.42));
       victim.armor -= absorbed;
-      hpDmg = rawDmg - absorbed;
+      hpDmg = effDmg - absorbed;
       if (victim.armor <= 0) victim.vestLv = 0;
     }
 
@@ -928,6 +949,7 @@ export class BattleRoyaleGame {
 
     if (victim.id === this.localId) {
       this.damageFlash = 0.45;
+      this.screenShake = Math.max(this.screenShake, 0.12);
       this._triggerDirectionalArc(attackerId);
     }
 
@@ -956,24 +978,22 @@ export class BattleRoyaleGame {
     }
 
     const rankIfLocal = this.getAliveCount();
-    victim.alive = false;
-    victim.state = "dead";
-    victim.hp = 0;
-    victim.rig.root.visible = false;
+    victim.alive = false; victim.state = "dead"; victim.hp = 0; victim.rig.root.visible = false;
 
-    // Drop a glowing ALBAB Death Loot Box where they fell!
     const boxId = "db_" + victimId + "_" + Date.now().toString(36);
-    this._spawnDeathBox(boxId, victim.x, getTerrainHeight(victim.x, victim.z), victim.z, victim.weaponId);
+    const by = getTerrainHeight(victim.x, victim.z);
+    this._spawnDeathBox(boxId, victim.x, by, victim.z, victim.weaponId);
 
     const attacker = this.combatants.get(attackerId);
     const killerName = attacker ? attacker.name : (weaponId === "ZONE" ? "ZONA BIRU" : "Eliminasi");
     let streakLabel = "";
-    if (!this.firstBloodDone && attacker) {
-      this.firstBloodDone = true;
-      streakLabel = "🩸 FIRST BLOOD!";
-    }
+    if (!this.firstBloodDone && attacker) { this.firstBloodDone = true; streakLabel = "🩸 FIRST BLOOD!"; }
     if (attacker && attacker.id !== victimId) {
       attacker.kills = (attacker.kills || 0) + 1;
+      // SHADOW REAPER passive: +35 HP on elimination!
+      if ((attacker.skin % SKINS.length) === 3 && attacker.alive) {
+        attacker.hp = Math.min(attacker.maxHp, attacker.hp + 35);
+      }
       if (attacker.id === this.localId) {
         this.stats.kills++;
         sound.playStreak();
@@ -992,7 +1012,7 @@ export class BattleRoyaleGame {
       this.net.broadcast({
         t: "kill", killer: attackerId, killerName, victim: victimId, victimName: victim.name,
         wep: weaponId, hs: isHead, alive: aliveLeft,
-        box: { id: boxId, x: +victim.x.toFixed(1), y: +getTerrainHeight(victim.x, victim.z).toFixed(1), z: +victim.z.toFixed(1), wep: victim.weaponId },
+        box: { id: boxId, x: +victim.x.toFixed(1), y: +by.toFixed(1), z: +victim.z.toFixed(1), wep: victim.weaponId },
       });
     }
 
@@ -1003,19 +1023,14 @@ export class BattleRoyaleGame {
       else this._finishMatch(false);
     }
 
-    // Check Booyah condition (Solo: 1 alive; Squad: only 1 team left alive!)
     if (this.isAuthority && !this.matchEnded) {
       const aliveTeams = new Set();
       let lastAlive = null;
-      for (const c of this.combatants.values()) {
-        if (c.alive) { aliveTeams.add(c.team); lastAlive = c; }
-      }
+      for (const c of this.combatants.values()) if (c.alive) { aliveTeams.add(c.team); lastAlive = c; }
       if (aliveTeams.size <= 1) {
         const winTeam = lastAlive ? lastAlive.team : "";
         const winName = this.isSquadMode && winTeam === "SQUAD_ALBAB" ? "SQUAD ALBAB" : (lastAlive ? lastAlive.name : "-");
-        if (!this.isOfflineSolo && this.net.isHost) {
-          this.net.broadcast({ t: "end", winnerId: lastAlive ? lastAlive.id : "", winnerTeam: winTeam, winnerName: winName });
-        }
+        if (!this.isOfflineSolo && this.net.isHost) this.net.broadcast({ t: "end", winnerId: lastAlive ? lastAlive.id : "", winnerTeam: winTeam, winnerName: winName });
         const lp = this.getLocalPlayer();
         const didWeWin = !!(lp && ((this.isSquadMode && winTeam === lp.team) || (lastAlive && lastAlive.id === this.localId)));
         if (didWeWin) { this.stats.rank = 1; this._finishMatch(true, winName); }
@@ -1026,9 +1041,7 @@ export class BattleRoyaleGame {
   }
 
   _enterSpectate() {
-    for (const c of this.combatants.values()) {
-      if (c.alive) { this.spectateId = c.id; this.ui.showSpectate(c.name); return; }
-    }
+    for (const c of this.combatants.values()) { if (c.alive) { this.spectateId = c.id; this.ui.showSpectate(c.name); return; } }
     this._finishMatch(false);
   }
 
@@ -1043,9 +1056,7 @@ export class BattleRoyaleGame {
 
   _finishMatch(isWin, winnerName = "") {
     if (this.matchEnded) return;
-    this.matchEnded = true;
-    this.spectateId = null;
-    this.fullMapOpen = false;
+    this.matchEnded = true; this.spectateId = null; this.fullMapOpen = false;
     if (document.pointerLockElement) document.exitPointerLock();
     if (isWin) sound.playBooyah();
     const elapsedSec = Math.floor((performance.now() - this.matchStartTime) / 1000);
@@ -1070,19 +1081,16 @@ export class BattleRoyaleGame {
         }
       } else if (msg.t === "shot") { this._handleRemoteShot(msg); this.net.broadcast(msg); }
       else if (msg.t === "hit") { this._applyDamageAuthority(msg.from, msg.to, msg.dmg, msg.hs, msg.wep); }
-      else if (msg.t === "lootReq") {
-        if (this.lootItems.has(msg.lid)) { this._applyLootPickup(msg.pid, msg.lid); this.net.broadcast({ t: "lootOk", pid: msg.pid, lid: msg.lid }); }
-      } else if (msg.t === "adReq") {
-        this._applyAirdropOpen(msg.pid, msg.aid);
-        this.net.broadcast({ t: "adOpen", pid: msg.pid, aid: msg.aid });
-      } else if (msg.t === "gloo") { this.map.addGlooWall(msg.id, msg.x, msg.y, msg.z, msg.yaw); this.net.broadcast(msg); }
-      else if (msg.t === "glooHit") { this.map.damageGlooWall(msg.id, msg.dmg); this.net.broadcast(msg); }
+      else if (msg.t === "lootReq") { if (this.lootItems.has(msg.lid)) { this._applyLootPickup(msg.pid, msg.lid); this.net.broadcast({ t: "lootOk", pid: msg.pid, lid: msg.lid }); } }
+      else if (msg.t === "adReq") { this._applyAirdropOpen(msg.pid, msg.aid); this.net.broadcast({ t: "adOpen", pid: msg.pid, aid: msg.aid }); }
+      else if (msg.t === "gloo") { this.map.addGlooWall(msg.id, msg.x, msg.y, msg.z, msg.yaw); this.net.broadcast(msg); }
+      else if (msg.t === "glooHit") { if (this.map.damageGlooWall(msg.id, msg.dmg)) sound.playGlooShatter(); this.net.broadcast(msg); }
       else if (msg.t === "nade") { this._spawnGrenade(msg.id, msg.ox, msg.oy, msg.oz, msg.vx, msg.vy, msg.vz); this.net.broadcast(msg); }
-      else if (msg.t === "heal") { const c = this.combatants.get(msg.id); if (c && c.alive) c.hp = Math.min(MAX_HP, c.hp + msg.amount); }
+      else if (msg.t === "skill") { this._applyRemoteSkill(msg); this.net.broadcast(msg); }
+      else if (msg.t === "heal") { const c = this.combatants.get(msg.id); if (c && c.alive) c.hp = Math.min(c.maxHp, c.hp + msg.amount); }
       return;
     }
 
-    // Host -> Client
     if (msg.t === "snap") {
       if (msg.z) {
         const [cx, cz, r, nx, nz, nr, ph, tm, sh] = msg.z;
@@ -1119,7 +1127,7 @@ export class BattleRoyaleGame {
       const victim = this.combatants.get(msg.to);
       if (victim) {
         victim.hp = msg.hp; victim.armor = msg.ar;
-        if (victim.id === this.localId) { this.damageFlash = 0.45; this._triggerDirectionalArc(msg.from); }
+        if (victim.id === this.localId) { this.damageFlash = 0.45; this.screenShake = Math.max(this.screenShake, 0.12); this._triggerDirectionalArc(msg.from); }
       }
     } else if (msg.t === "kill") {
       const v = this.combatants.get(msg.victim);
@@ -1136,14 +1144,23 @@ export class BattleRoyaleGame {
     else if (msg.t === "adSpawn") this._spawnAirdrop(msg.id, msg.x, msg.z);
     else if (msg.t === "adOpen") this._applyAirdropOpen(msg.pid, msg.aid);
     else if (msg.t === "gloo") this.map.addGlooWall(msg.id, msg.x, msg.y, msg.z, msg.yaw);
-    else if (msg.t === "glooHit") this.map.damageGlooWall(msg.id, msg.dmg);
+    else if (msg.t === "glooHit") { if (this.map.damageGlooWall(msg.id, msg.dmg)) sound.playGlooShatter(); }
     else if (msg.t === "nade") this._spawnGrenade(msg.id, msg.ox, msg.oy, msg.oz, msg.vx, msg.vy, msg.vz);
+    else if (msg.t === "skill") this._applyRemoteSkill(msg);
     else if (msg.t === "end") {
       const lp = this.getLocalPlayer();
       const won = msg.winnerId === this.localId || (this.isSquadMode && lp && msg.winnerTeam === lp.team);
       if (won) this.stats.rank = 1;
       this._finishMatch(won, msg.winnerName);
     }
+  }
+
+  _applyRemoteSkill(msg) {
+    const c = this.combatants.get(msg.id);
+    if (!c || !c.alive) return;
+    c.activeSkill = msg.skillId;
+    c.skillTimer = msg.dur || 5;
+    c.rig.setSkillFX(msg.skillId);
   }
 
   _handleRemoteShot(msg) {
@@ -1156,8 +1173,24 @@ export class BattleRoyaleGame {
     this.radarPings.push({ x: msg.ox, z: msg.oz, ttl: 2.2 });
   }
 
-  // ==================== MAIN LOOP ====================
+  // ==================== MAIN LOOP WITH FPS LIMITER & COUNTER ====================
   _loop(now) {
+    // Respect target FPS setting (30 / 60 / MAX)
+    const minInterval = this.settings.fpsLimit > 0 ? 1000 / this.settings.fpsLimit : 0;
+    if (minInterval > 0 && now - this.lastRenderTime < minInterval - 2) {
+      requestAnimationFrame(this._loop);
+      return;
+    }
+    this.lastRenderTime = now;
+
+    // Live FPS Counter
+    this.fpsFrameCount++;
+    if (now - this.fpsLastCheck >= 600) {
+      this.currentFps = Math.round((this.fpsFrameCount * 1000) / (now - this.fpsLastCheck));
+      this.fpsFrameCount = 0;
+      this.fpsLastCheck = now;
+    }
+
     const t0 = performance.now();
     const dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
@@ -1180,12 +1213,8 @@ export class BattleRoyaleGame {
     for (const em of this.lobbyEmbers) {
       em.position.y += em.userData.spd * dt;
       em.position.x += Math.sin(this.lobbyAngle + em.position.y) * em.userData.drift * dt;
-      em.rotation.x += dt * 2;
-      em.rotation.y += dt * 2.5;
-      if (em.position.y > 4.6) {
-        em.position.y = -0.2;
-        em.position.x = (Math.random() - 0.5) * 6;
-      }
+      em.rotation.x += dt * 2; em.rotation.y += dt * 2.5;
+      if (em.position.y > 4.6) { em.position.y = -0.2; em.position.x = (Math.random() - 0.5) * 6; }
     }
 
     if (this.lobbyRig) {
@@ -1199,8 +1228,9 @@ export class BattleRoyaleGame {
 
   _updateMatch(dt) {
     this.map.update(dt);
+    this.particles.update(dt);
 
-    // 1. Cargo plane flight
+    // 1. Cargo plane
     if (this.plane && this.planeData) {
       this.planeData.elapsed += dt;
       const t = Math.min(1, this.planeData.elapsed / this.planeData.duration);
@@ -1221,79 +1251,68 @@ export class BattleRoyaleGame {
       }
     }
 
-    // 2. Local player
+    // 2. Tick active skill timers for all combatants
+    for (const c of this.combatants.values()) {
+      if (c.skillTimer > 0) {
+        c.skillTimer -= dt;
+        if (c.skillTimer <= 0) {
+          c.skillTimer = 0; c.activeSkill = "";
+          c.rig.setSkillFX("");
+        }
+      }
+    }
+
+    // 3. Local player + Aim Assist
+    this._applyAimAssist(dt);
     this._updateLocalPlayer(dt);
 
-    // 3. Authority: Safe Zone, Airdrops, AI Bots
+    // 4. Authority updates
     if (this.isAuthority) {
       this._updateSafeZone(dt);
       this._updateBots(dt);
       this.airdropTimer -= dt;
       if (this.airdropTimer <= 0 && this.zone.r > 26) {
         this.airdropTimer = 46;
-        const a = Math.random() * Math.PI * 2;
-        const r = Math.random() * (this.zone.r * 0.6);
-        const ax = this.zone.cx + Math.cos(a) * r;
-        const az = this.zone.cz + Math.sin(a) * r;
+        const a = Math.random() * Math.PI * 2, r = Math.random() * (this.zone.r * 0.6);
+        const ax = this.zone.cx + Math.cos(a) * r, az = this.zone.cz + Math.sin(a) * r;
         const aid = "ad_" + this.airdropSeq++;
         this._spawnAirdrop(aid, ax, az);
-        if (!this.isOfflineSolo && this.net.isHost) {
-          this.net.broadcast({ t: "adSpawn", id: aid, x: +ax.toFixed(1), z: +az.toFixed(1) });
-        }
+        if (!this.isOfflineSolo && this.net.isHost) this.net.broadcast({ t: "adSpawn", id: aid, x: +ax.toFixed(1), z: +az.toFixed(1) });
       }
     }
 
-    // 4. Update Airdrops descent
+    // 5. Airdrops
     for (const ad of this.airdrops.values()) {
       if (!ad.landed) {
         ad.y -= 13.5 * dt;
         const gy = getTerrainHeight(ad.x, ad.z);
-        if (ad.y <= gy) {
-          ad.y = gy;
-          ad.landed = true;
-          ad.obj.chute.visible = false;
-          ad.obj.smoke.visible = true;
-        }
+        if (ad.y <= gy) { ad.y = gy; ad.landed = true; ad.obj.chute.visible = false; ad.obj.smoke.visible = true; }
         ad.obj.group.position.set(ad.x, ad.y, ad.z);
-      } else if (!ad.opened) {
-        ad.obj.smoke.rotation.y += dt * 1.4;
-      }
+      } else if (!ad.opened) ad.obj.smoke.rotation.y += dt * 1.4;
     }
 
-    // 5. Update Grenades & Explosions
+    // 6. Grenades & Explosions
     for (let i = this.grenades.length - 1; i >= 0; i--) {
       const gr = this.grenades[i];
-      gr.fuse -= dt;
-      gr.vy -= 22 * dt;
+      gr.fuse -= dt; gr.vy -= 22 * dt;
       gr.x += gr.vx * dt; gr.y += gr.vy * dt; gr.z += gr.vz * dt;
       const gy = getTerrainHeight(gr.x, gr.z) + 0.2;
-      if (gr.y < gy) {
-        gr.y = gy;
-        gr.vy = -gr.vy * 0.35;
-        gr.vx *= 0.68; gr.vz *= 0.68;
-      }
-      gr.mesh.position.set(gr.x, gr.y, gr.z);
-      gr.mesh.rotation.x += dt * 8;
-      gr.mesh.rotation.z += dt * 6;
-
+      if (gr.y < gy) { gr.y = gy; gr.vy = -gr.vy * 0.35; gr.vx *= 0.68; gr.vz *= 0.68; }
+      gr.mesh.position.set(gr.x, gr.y, gr.z); gr.mesh.rotation.x += dt * 8; gr.mesh.rotation.z += dt * 6;
       if (gr.fuse <= 0) {
-        this.scene.remove(gr.mesh);
-        this.grenades.splice(i, 1);
+        this.scene.remove(gr.mesh); this.grenades.splice(i, 1);
         this._spawnExplosionFX(gr.x, gr.y, gr.z);
         if (this.isAuthority) {
-          // Blast damage to combatants & gloo walls within 11.5m
           for (const c of this.combatants.values()) {
             if (!c.alive || c.state === "in_plane") continue;
             const d = Math.hypot(c.x - gr.x, c.z - gr.z);
-            if (d < 11.5) {
-              const dmg = Math.round(165 * (1 - d / 12.5));
-              this._applyDamageAuthority(gr.ownerId, c.id, dmg, false, "GRANAT");
-            }
+            if (d < 11.5) this._applyDamageAuthority(gr.ownerId, c.id, Math.round(165 * (1 - d / 12.5)), false, "GRANAT");
           }
           for (const [gid, gw] of [...this.map.glooWalls.entries()]) {
-            const cx = (gw.collider.minX + gw.collider.maxX) / 2;
-            const cz = (gw.collider.minZ + gw.collider.maxZ) / 2;
-            if (Math.hypot(cx - gr.x, cz - gr.z) < 10) this.map.damageGlooWall(gid, 400);
+            const cx = (gw.collider.minX + gw.collider.maxX) / 2, cz = (gw.collider.minZ + gw.collider.maxZ) / 2;
+            if (Math.hypot(cx - gr.x, cz - gr.z) < 10) {
+              if (this.map.damageGlooWall(gid, 400)) sound.playGlooShatter();
+            }
           }
         }
       }
@@ -1302,51 +1321,39 @@ export class BattleRoyaleGame {
     for (let i = this.explosions.length - 1; i >= 0; i--) {
       const ex = this.explosions[i];
       ex.age += dt;
-      const p = ex.age / ex.maxAge;
-      const s = 1 + p * 4.5;
-      ex.core.scale.setScalar(s * 0.7);
-      ex.fire.scale.setScalar(s);
-      ex.ring.scale.setScalar(s * 1.6);
+      const p = ex.age / ex.maxAge, s = 1 + p * 4.5;
+      ex.core.scale.setScalar(s * 0.7); ex.fire.scale.setScalar(s); ex.ring.scale.setScalar(s * 1.6);
       ex.core.material.opacity = Math.max(0, 1 - p);
       ex.fire.material.opacity = Math.max(0, 0.75 * (1 - p));
       ex.ring.material.opacity = Math.max(0, 0.7 * (1 - p));
       if (ex.age >= ex.maxAge) { this.scene.remove(ex.group); this.explosions.splice(i, 1); }
     }
 
-    // 6. Interpolate remote vehicles & combatants
+    // 7. Remote vehicles & combatants
     if (!this.isAuthority) {
       for (const v of this.vehicles.values()) {
         if (v.driverId !== this.localId) {
-          v.x += (v.tx - v.x) * Math.min(1, dt * 10);
-          v.z += (v.tz - v.z) * Math.min(1, dt * 10);
-          v.y = getTerrainHeight(v.x, v.z);
-          v.yaw = v.tyaw;
-          v.obj.mesh.position.set(v.x, v.y, v.z);
-          v.obj.mesh.rotation.y = v.yaw;
+          v.x += (v.tx - v.x) * Math.min(1, dt * 10); v.z += (v.tz - v.z) * Math.min(1, dt * 10);
+          v.y = getTerrainHeight(v.x, v.z); v.yaw = v.tyaw;
+          v.obj.mesh.position.set(v.x, v.y, v.z); v.obj.mesh.rotation.y = v.yaw;
         }
       }
     }
-
     for (const c of this.combatants.values()) {
       if (!c.alive || c.state === "in_plane" || c.isLocal) continue;
       if (!this.isAuthority || !c.isBot) {
         const lerpF = Math.min(1, dt * 12);
         const prevX = c.x, prevZ = c.z;
-        if (!this.isAuthority) {
-          c.x += (c.tx - c.x) * lerpF; c.y += (c.ty - c.y) * lerpF; c.z += (c.tz - c.z) * lerpF; c.yaw = c.tyaw;
-        }
-        const spd = Math.hypot(c.x - prevX, c.z - prevZ) / Math.max(dt, 0.001);
-        c.rig.root.position.set(c.x, c.y, c.z);
-        c.rig.root.rotation.y = c.yaw;
-        c.rig.updateAnim(dt, spd, c.state, c.crouch, c.armor);
+        if (!this.isAuthority) { c.x += (c.tx - c.x) * lerpF; c.y += (c.ty - c.y) * lerpF; c.z += (c.tz - c.z) * lerpF; c.yaw = c.tyaw; }
+        c.rig.root.position.set(c.x, c.y, c.z); c.rig.root.rotation.y = c.yaw;
+        c.rig.updateAnim(dt, Math.hypot(c.x - prevX, c.z - prevZ) / Math.max(dt, 0.001), c.state, c.crouch, c.armor);
       } else {
-        c.rig.root.position.set(c.x, c.y, c.z);
-        c.rig.root.rotation.y = c.yaw;
+        c.rig.root.position.set(c.x, c.y, c.z); c.rig.root.rotation.y = c.yaw;
         c.rig.updateAnim(dt, Math.hypot(c.vx, c.vz), c.state, c.crouch, c.armor);
       }
     }
 
-    // 7. Bob loot & clean tracers/sparks/pings
+    // 8. Bob loot & clean tracers/pings
     const timeSec = performance.now() * 0.003;
     for (const item of this.lootItems.values()) {
       item.meshObj.itemMesh.rotation.y = timeSec;
@@ -1356,17 +1363,12 @@ export class BattleRoyaleGame {
       this.tracers[i].ttl -= dt;
       if (this.tracers[i].ttl <= 0) { this.scene.remove(this.tracers[i].line); this.tracers[i].line.geometry.dispose(); this.tracers.splice(i, 1); }
     }
-    for (let i = this.sparks.length - 1; i >= 0; i--) {
-      this.sparks[i].ttl -= dt;
-      this.sparks[i].mesh.scale.multiplyScalar(0.88);
-      if (this.sparks[i].ttl <= 0) { this.scene.remove(this.sparks[i].mesh); this.sparks.splice(i, 1); }
-    }
     for (let i = this.radarPings.length - 1; i >= 0; i--) {
       this.radarPings[i].ttl -= dt;
       if (this.radarPings[i].ttl <= 0) this.radarPings.splice(i, 1);
     }
 
-    // 8. Camera, Network, Maps & HUD
+    // 9. Camera, Network, Maps & HUD
     this._updateCamera(dt);
     if (!this.isOfflineSolo && this.net.connected) {
       this.netTickAcc += dt;
@@ -1381,6 +1383,34 @@ export class BattleRoyaleGame {
     const p = this.getLocalPlayer();
     if (!p || !p.alive) return;
 
+    // Hero Skill cooldown & active tick
+    if (this.skillState.active) {
+      this.skillState.timer -= dt;
+      if (p.activeSkill === "aura_albab") {
+        this.auraHealAcc += dt;
+        if (this.auraHealAcc >= 0.5) {
+          this.auraHealAcc = 0;
+          p.hp = Math.min(p.maxHp, p.hp + 4);
+          this.particles.burst(p.x, p.y + 0.6, p.z, 0x2ee568, 2, 2.5, -3, 0.55, 0.7);
+          if (!this.isOfflineSolo && !this.net.isHost) this.net.sendToHost({ t: "heal", id: p.id, amount: 4 });
+        }
+      }
+      if (this.skillState.timer <= 0) {
+        this.skillState.active = false;
+        this.skillState.firstShotBoost = false;
+        p.activeSkill = "";
+        p.rig.setSkillFX("");
+      }
+    } else if (this.skillState.cooldown > 0) {
+      this.skillState.cooldown = Math.max(0, this.skillState.cooldown - dt);
+    }
+
+    // Low HP Heartbeat warning
+    if (p.hp > 0 && p.hp < 50 && p.state === "playing") {
+      this.heartbeatAcc += dt;
+      if (this.heartbeatAcc >= 1.15) { this.heartbeatAcc = 0; sound.playHeartbeat(); }
+    }
+
     if (this.recoilPitch > 0) {
       const rec = Math.min(this.recoilPitch, dt * 0.22);
       this.camPitch = Math.max(-0.95, this.camPitch - rec * 0.45);
@@ -1388,6 +1418,7 @@ export class BattleRoyaleGame {
     }
     this.spreadBloom = Math.max(0, this.spreadBloom - dt * 0.06);
     this.damageFlash = Math.max(0, this.damageFlash - dt * 1.4);
+    this.screenShake = Math.max(0, this.screenShake - dt * 1.6);
     if (this.damageArc.timer > 0) this.damageArc.timer = Math.max(0, this.damageArc.timer - dt);
 
     let fwd = 0, right = 0;
@@ -1406,34 +1437,33 @@ export class BattleRoyaleGame {
 
     if (p.state === "in_plane") return;
 
-    // DRIVING TACTICAL BUGGY
+    // DRIVING BUGGY
     if (p.state === "driving" && p.vehicleId) {
       const v = this.vehicles.get(p.vehicleId);
       if (v) {
-        const accel = fwd * 26;
-        v.speed += accel * dt;
-        v.speed *= Math.pow(0.28, dt); // smooth drag
+        v.speed += fwd * 26 * dt;
+        v.speed *= Math.pow(0.28, dt);
         v.speed = Math.max(-10, Math.min(22, v.speed));
-        if (Math.abs(v.speed) > 0.6) {
-          v.yaw -= right * 2.1 * dt * (v.speed >= 0 ? 1 : -1);
-        }
+        if (Math.abs(v.speed) > 0.6) v.yaw -= right * 2.1 * dt * (v.speed >= 0 ? 1 : -1);
         const distStep = v.speed * dt;
-        v.x -= Math.sin(v.yaw) * distStep;
-        v.z -= Math.cos(v.yaw) * distStep;
+        v.x -= Math.sin(v.yaw) * distStep; v.z -= Math.cos(v.yaw) * distStep;
         const rDist = Math.hypot(v.x, v.z);
         if (rDist > MAP_RADIUS - 14) { v.x *= (MAP_RADIUS - 14) / rDist; v.z *= (MAP_RADIUS - 14) / rDist; v.speed *= 0.4; }
         v.y = getTerrainHeight(v.x, v.z);
         this.map.resolvePlayerCollisions(v, 1.45, 2.0);
-        v.obj.mesh.position.set(v.x, v.y, v.z);
-        v.obj.mesh.rotation.y = v.yaw;
-        v.obj.spinWheels(distStep);
+        v.obj.mesh.position.set(v.x, v.y, v.z); v.obj.mesh.rotation.y = v.yaw; v.obj.spinWheels(distStep);
 
         p.x = v.x; p.y = v.y + 0.55; p.z = v.z; p.yaw = v.yaw;
-        p.rig.root.position.set(p.x, p.y, p.z);
-        p.rig.root.rotation.y = p.yaw;
+        p.rig.root.position.set(p.x, p.y, p.z); p.rig.root.rotation.y = p.yaw;
         p.rig.updateAnim(dt, 0, "driving", false, p.armor);
 
-        // Roadkill check at high speed!
+        this.engineSoundAcc += dt;
+        if (this.engineSoundAcc >= 0.16 && Math.abs(v.speed) > 1.5) {
+          this.engineSoundAcc = 0;
+          sound.playEnginePulse(Math.abs(v.speed) / 22);
+          if (this.settings.quality !== "low") this.particles.burst(v.x, v.y + 0.25, v.z, 0xd4c19a, 1, 1.5, 4, 0.3, 0.9);
+        }
+
         if (Math.abs(v.speed) > 10) {
           for (const other of this.combatants.values()) {
             if (!other.alive || other.id === p.id || other.state !== "playing" || this.isFriendly(p, other)) continue;
@@ -1451,37 +1481,36 @@ export class BattleRoyaleGame {
     }
 
     const groundY = getTerrainHeight(p.x, p.z);
-
     if (p.state === "skydiving") {
       const divingHard = fwd > 0.35;
-      p.vx = moveWorldX * (divingHard ? 21 : 14.5);
-      p.vz = moveWorldZ * (divingHard ? 21 : 14.5);
+      p.vx = moveWorldX * (divingHard ? 21 : 14.5); p.vz = moveWorldZ * (divingHard ? 21 : 14.5);
       p.vy = divingHard ? -34 : -20;
-      p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt;
-      p.yaw = this.camYaw;
+      p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; p.yaw = this.camYaw;
       if (p.y - groundY <= AUTO_CHUTE_AGL) { p.state = "parachuting"; sound.playParachuteOpen(); }
       p.rig.root.position.set(p.x, p.y, p.z); p.rig.root.rotation.y = p.yaw;
       p.rig.updateAnim(dt, 18, "skydiving", false, p.armor);
       return;
     }
-
     if (p.state === "parachuting") {
       const effFwd = Math.max(0.28, fwd);
-      p.vx = (-sinY * effFwd + cosY * right) * 14;
-      p.vz = (-cosY * effFwd - sinY * right) * 14;
-      p.vy = -7.8;
-      p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt;
-      p.yaw = this.camYaw;
-      if (p.y <= groundY + 0.15) { p.y = groundY; p.vy = 0; p.state = "playing"; }
+      p.vx = (-sinY * effFwd + cosY * right) * 14; p.vz = (-cosY * effFwd - sinY * right) * 14; p.vy = -7.8;
+      p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; p.yaw = this.camYaw;
+      if (p.y <= groundY + 0.15) { p.y = groundY; p.vy = 0; p.state = "playing"; sound.playFootstep(true); }
       p.rig.root.position.set(p.x, p.y, p.z); p.rig.root.rotation.y = p.yaw;
       p.rig.updateAnim(dt, 14, "parachuting", false, p.armor);
       return;
     }
 
-    // Playing on foot
+    // Playing on foot with Hero speed bonuses!
     p.crouch = this.input.crouch;
+    const hero = this.getLocalHero();
+    let speedMult = hero.id === 2 ? 1.12 : 1.0; // VIPER passive +12%
+    if (p.activeSkill === "viper_dash") speedMult *= 1.45;
+    else if (p.activeSkill === "aura_albab") speedMult *= 1.18;
+    else if (p.activeSkill === "cyber_dome") speedMult *= 1.12;
+
     const isSprinting = (this.keys["ShiftLeft"] || this.keys["ShiftRight"] || this.input.sprint) && fwd > 0.3 && !p.crouch && !this.input.ads;
-    let speed = p.crouch ? 3.8 : this.input.ads ? 4.4 : isSprinting ? 9.5 : 6.9;
+    let speed = (p.crouch ? 3.8 : this.input.ads ? 4.4 : isSprinting ? 9.5 : 6.9) * speedMult;
     if (this.healState.active) speed = 2.6;
 
     p.vx = moveWorldX * speed; p.vz = moveWorldZ * speed;
@@ -1491,19 +1520,35 @@ export class BattleRoyaleGame {
     if (rDist > MAP_RADIUS - 8) { p.x *= (MAP_RADIUS - 8) / rDist; p.z *= (MAP_RADIUS - 8) / rDist; }
 
     const newGround = getTerrainHeight(p.x, p.z);
-    if (p.y <= newGround + 0.08 && p.vy <= 0) {
+    const onGround = p.y <= newGround + 0.08 && p.vy <= 0;
+    if (onGround) {
       p.y = newGround; p.vy = 0;
-      if (this.keys["Space"] || this.input.jump) { p.vy = 7.9; this.input.jump = false; }
+      if (this.keys["Space"] || this.input.jump) {
+        p.vy = p.activeSkill === "viper_dash" ? 10.2 : 7.9;
+        this.input.jump = false;
+      }
     } else {
       p.vy -= 21 * dt; p.y += p.vy * dt;
-      if (p.y < newGround) { p.y = newGround; p.vy = 0; }
+      if (p.y < newGround) { p.y = newGround; p.vy = 0; sound.playFootstep(true); }
+    }
+
+    // Footstep audio & sprint dust puffs
+    const horizSpd = Math.hypot(p.vx, p.vz);
+    if (onGround && horizSpd > 2.0) {
+      this.stepSoundAcc += dt * (isSprinting ? 3.1 : 2.1);
+      if (this.stepSoundAcc >= 1) {
+        this.stepSoundAcc = 0;
+        sound.playFootstep(isSprinting);
+        if (isSprinting && this.settings.quality !== "low") {
+          this.particles.burst(p.x, p.y + 0.15, p.z, p.activeSkill === "viper_dash" ? 0x2ee568 : 0xd6c7a1, 1, 1.4, 3, 0.28, 0.7);
+        }
+      }
     }
 
     this.map.resolvePlayerCollisions(p, 0.48, p.crouch ? 1.25 : 1.75);
     p.yaw = this.camYaw; p.pitch = this.camPitch;
-    p.rig.root.position.set(p.x, p.y, p.z);
-    p.rig.root.rotation.y = p.yaw;
-    p.rig.updateAnim(dt, Math.hypot(p.vx, p.vz), "playing", p.crouch, p.armor);
+    p.rig.root.position.set(p.x, p.y, p.z); p.rig.root.rotation.y = p.yaw;
+    p.rig.updateAnim(dt, horizSpd, "playing", p.crouch, p.armor);
 
     if (this.reloadState.active) {
       this.reloadState.timer -= dt;
@@ -1524,7 +1569,8 @@ export class BattleRoyaleGame {
         this.healState.active = false;
         if (this.inventory.medkits > 0) {
           this.inventory.medkits--;
-          p.hp = Math.min(MAX_HP, p.hp + 75);
+          p.hp = Math.min(p.maxHp, p.hp + 75);
+          this.particles.burst(p.x, p.y + 1.0, p.z, 0x2ee568, 8, 3.5, -2, 0.55, 0.9);
           if (!this.isOfflineSolo && !this.net.isHost) this.net.sendToHost({ t: "heal", id: this.localId, amount: 75 });
         }
       }
@@ -1547,7 +1593,6 @@ export class BattleRoyaleGame {
     const z = this.zone;
     const phaseCfg = ZONE_PHASES[Math.min(z.phase, ZONE_PHASES.length - 1)];
     z.dps = phaseCfg.dps;
-
     if (!z.shrinking) {
       z.timer -= dt;
       if (z.timer <= 0) {
@@ -1558,9 +1603,7 @@ export class BattleRoyaleGame {
     } else {
       z.timer -= dt;
       const t = 1 - Math.max(0, z.timer) / Math.max(1, phaseCfg.shrink);
-      z.cx = z.startCx + (z.nx - z.startCx) * t;
-      z.cz = z.startCz + (z.nz - z.startCz) * t;
-      z.r = z.startR + (z.nr - z.startR) * t;
+      z.cx = z.startCx + (z.nx - z.startCx) * t; z.cz = z.startCz + (z.nz - z.startCz) * t; z.r = z.startR + (z.nr - z.startR) * t;
       if (z.timer <= 0) {
         z.shrinking = false; z.cx = z.nx; z.cz = z.nz; z.r = z.nr;
         z.phase = Math.min(ZONE_PHASES.length - 1, z.phase + 1);
@@ -1568,9 +1611,7 @@ export class BattleRoyaleGame {
         z.timer = nextCfg.wait;
         const ang = Math.random() * Math.PI * 2;
         const shift = Math.random() * Math.max(0, (z.r - nextCfg.targetRadius) * 0.55);
-        z.nx = z.cx + Math.cos(ang) * shift;
-        z.nz = z.cz + Math.sin(ang) * shift;
-        z.nr = nextCfg.targetRadius;
+        z.nx = z.cx + Math.cos(ang) * shift; z.nz = z.cz + Math.sin(ang) * shift; z.nr = nextCfg.targetRadius;
       }
     }
     this.map.updateSafeZoneVisual(z.cx, z.cz, z.r);
@@ -1580,9 +1621,7 @@ export class BattleRoyaleGame {
       this.zoneDamageAcc = 0;
       for (const c of this.combatants.values()) {
         if (!c.alive || (c.state !== "playing" && c.state !== "driving")) continue;
-        if (Math.hypot(c.x - z.cx, c.z - z.cz) > z.r) {
-          this._applyDamageAuthority("ZONE", c.id, z.dps, false, "ZONE");
-        }
+        if (Math.hypot(c.x - z.cx, c.z - z.cz) > z.r) this._applyDamageAuthority("ZONE", c.id, z.dps, false, "ZONE");
       }
     }
   }
@@ -1591,7 +1630,6 @@ export class BattleRoyaleGame {
     const planeT = this.planeData ? Math.min(1, this.planeData.elapsed / this.planeData.duration) : 1;
     for (const bot of this.combatants.values()) {
       if (!bot.isBot || !bot.alive) continue;
-
       if (bot.state === "in_plane") {
         if (planeT >= bot.jumpT) {
           bot.state = "skydiving"; bot.rig.root.visible = true;
@@ -1600,12 +1638,10 @@ export class BattleRoyaleGame {
         }
         continue;
       }
-
       const groundY = getTerrainHeight(bot.x, bot.z);
       if (bot.state === "skydiving" || bot.state === "parachuting") {
         const tgt = bot.aiTargetPos || { x: 0, z: 0 };
-        const dx = tgt.x - bot.x, dz = tgt.z - bot.z;
-        const d = Math.hypot(dx, dz) || 1;
+        const dx = tgt.x - bot.x, dz = tgt.z - bot.z, d = Math.hypot(dx, dz) || 1;
         const spd = bot.state === "skydiving" ? 15 : 10;
         bot.vx = (dx / d) * Math.min(spd, d); bot.vz = (dz / d) * Math.min(spd, d);
         bot.vy = bot.state === "skydiving" ? -24 : -8.5;
@@ -1632,6 +1668,7 @@ export class BattleRoyaleGame {
       let enemy = null, enemyDist = 84;
       for (const other of this.combatants.values()) {
         if (!other.alive || other.id === bot.id || (other.state !== "playing" && other.state !== "driving")) continue;
+        if (other.activeSkill === "shadow_cloak" && Math.hypot(other.x - bot.x, other.z - bot.z) > 18) continue;
         const d = Math.hypot(other.x - bot.x, other.z - bot.z);
         if (d < enemyDist) { enemyDist = d; enemy = other; }
       }
@@ -1640,15 +1677,11 @@ export class BattleRoyaleGame {
       const outsideSafe = Math.hypot(bot.x - this.zone.cx, bot.z - this.zone.cz) > this.zone.r - 12;
 
       if (outsideSafe) {
-        const dx = this.zone.nx - bot.x, dz = this.zone.nz - bot.z;
-        const d = Math.hypot(dx, dz) || 1;
-        moveX = dx / d; moveZ = dz / d;
-        bot.yaw = Math.atan2(-moveX, -moveZ);
+        const dx = this.zone.nx - bot.x, dz = this.zone.nz - bot.z, d = Math.hypot(dx, dz) || 1;
+        moveX = dx / d; moveZ = dz / d; bot.yaw = Math.atan2(-moveX, -moveZ);
       } else if (enemy) {
-        const dx = enemy.x - bot.x, dz = enemy.z - bot.z;
-        const d = Math.hypot(dx, dz) || 1;
+        const dx = enemy.x - bot.x, dz = enemy.z - bot.z, d = Math.hypot(dx, dz) || 1;
         bot.yaw = Math.atan2(-dx, -dz);
-
         if (bot.aiTimer <= 0) { bot.aiTimer = 1.4 + Math.random() * 1.4; bot.aiStrafeDir *= -1; }
         const perpX = -dz / d, perpZ = dx / d;
         const approach = d > 28 ? 0.65 : d < 12 ? -0.4 : 0.1;
@@ -1667,8 +1700,7 @@ export class BattleRoyaleGame {
           const origin = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
           const target = new THREE.Vector3(enemy.x, enemy.y + 1.25, enemy.z);
           const dir = target.clone().sub(origin);
-          const dist = dir.length();
-          dir.normalize();
+          const dist = dir.length(); dir.normalize();
           if (this.map.raycastWorld(origin, dir, dist).distance >= dist - 0.8) {
             const w = WEAPONS[bot.weaponId] || WEAPONS.USP;
             bot.aiFireCd = Math.max(0.32, w.fireRate * 2.6 + Math.random() * 0.25);
@@ -1693,14 +1725,11 @@ export class BattleRoyaleGame {
       } else {
         if (bot.aiTimer <= 0 || !bot.aiTargetPos || Math.hypot(bot.aiTargetPos.x - bot.x, bot.aiTargetPos.z - bot.z) < 4) {
           bot.aiTimer = 4 + Math.random() * 4;
-          const a = Math.random() * Math.PI * 2;
-          const r = Math.random() * Math.max(15, this.zone.nr * 0.8);
+          const a = Math.random() * Math.PI * 2, r = Math.random() * Math.max(15, this.zone.nr * 0.8);
           bot.aiTargetPos = { x: this.zone.nx + Math.cos(a) * r, z: this.zone.nz + Math.sin(a) * r };
         }
-        const dx = bot.aiTargetPos.x - bot.x, dz = bot.aiTargetPos.z - bot.z;
-        const d = Math.hypot(dx, dz) || 1;
-        moveX = dx / d; moveZ = dz / d;
-        bot.yaw = Math.atan2(-moveX, -moveZ);
+        const dx = bot.aiTargetPos.x - bot.x, dz = bot.aiTargetPos.z - bot.z, d = Math.hypot(dx, dz) || 1;
+        moveX = dx / d; moveZ = dz / d; bot.yaw = Math.atan2(-moveX, -moveZ);
       }
 
       const len = Math.hypot(moveX, moveZ);
@@ -1722,7 +1751,8 @@ export class BattleRoyaleGame {
     const isAds = this.input.ads && target.isLocal && target.state === "playing";
     const isSniperAds = isAds && !!w.isSniper;
 
-    const targetFov = target.state === "in_plane" ? 72 : target.state === "driving" ? 74 : isAds ? w.adsFov : 65;
+    const baseFov = this.settings.fov || 65;
+    const targetFov = target.state === "in_plane" ? baseFov + 7 : target.state === "driving" ? baseFov + 9 : isAds ? w.adsFov : baseFov;
     this.currentFov += (targetFov - this.currentFov) * Math.min(1, dt * 14);
     if (Math.abs(this.camera.fov - this.currentFov) > 0.05) {
       this.camera.fov = this.currentFov;
@@ -1734,29 +1764,26 @@ export class BattleRoyaleGame {
 
     const sinY = Math.sin(this.camYaw), cosY = Math.cos(this.camYaw);
     const cosP = Math.cos(this.camPitch), sinP = Math.sin(this.camPitch);
+    const shakeX = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0;
+    const shakeY = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0;
 
     if (target.state === "in_plane") {
       this.camera.position.set(target.x + sinY * cosP * 29, target.y + 8 + sinP * 29, target.z + cosY * cosP * 29);
       this.camera.lookAt(target.x, target.y, target.z);
       return;
     }
-
     if (target.state === "driving") {
       const dist = 7.6;
-      const cx = target.x + Math.sin(target.yaw) * dist;
-      const cz = target.z + Math.cos(target.yaw) * dist;
+      const cx = target.x + Math.sin(target.yaw) * dist, cz = target.z + Math.cos(target.yaw) * dist;
       const cy = Math.max(getTerrainHeight(cx, cz) + 1.5, target.y + 3.6);
       this.camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 8));
       this.camera.lookAt(target.x, target.y + 1.2, target.z);
       return;
     }
-
     if (target.state === "skydiving" || target.state === "parachuting") {
       const dist = target.state === "parachuting" ? 8.8 : 7.0;
-      const cx = target.x + sinY * cosP * dist;
-      const cz = target.z + cosY * cosP * dist;
-      const cy = Math.max(getTerrainHeight(cx, cz) + 1.2, target.y + 3.3 + sinP * dist);
-      this.camera.position.set(cx, cy, cz);
+      const cx = target.x + sinY * cosP * dist, cz = target.z + cosY * cosP * dist;
+      this.camera.position.set(cx, Math.max(getTerrainHeight(cx, cz) + 1.2, target.y + 3.3 + sinP * dist), cz);
       this.camera.lookAt(target.x, target.y + 1.3, target.z);
       return;
     }
@@ -1767,7 +1794,7 @@ export class BattleRoyaleGame {
     const lookDir = new THREE.Vector3(-sinY * cosP, -sinP, -cosY * cosP).normalize();
 
     if (isSniperAds) {
-      this.camera.position.copy(pivot);
+      this.camera.position.set(pivot.x + shakeX * 0.2, pivot.y + shakeY * 0.2, pivot.z);
       this.camera.lookAt(pivot.clone().addScaledVector(lookDir, 40));
       return;
     }
@@ -1778,7 +1805,7 @@ export class BattleRoyaleGame {
     const actualDist = Math.max(0.7, camHit.distance - 0.35);
     const camPos = pivot.clone().addScaledVector(backDir, actualDist);
     camPos.y = Math.max(getTerrainHeight(camPos.x, camPos.z) + 0.55, camPos.y);
-    this.camera.position.copy(camPos);
+    this.camera.position.set(camPos.x + shakeX, camPos.y + shakeY, camPos.z);
     this.camera.lookAt(pivot.clone().addScaledVector(lookDir, 32));
   }
 
@@ -1810,79 +1837,65 @@ export class BattleRoyaleGame {
     ctx.drawImage(this.map.minimapBaseCanvas, 0, 0, size, size);
     const toM = (wx, wz) => [((wx / MAP_RADIUS) * 0.5 + 0.5) * size, ((wz / MAP_RADIUS) * 0.5 + 0.5) * size];
 
-    // Airplane path
     if (this.plane && this.plane.mesh.visible && this.planeData) {
       const [sx, sz] = toM(this.planeData.sx, this.planeData.sz);
       const [ex, ez] = toM(this.planeData.ex, this.planeData.ez);
-      ctx.save();
-      ctx.strokeStyle = "rgba(255, 224, 90, 0.8)";
-      ctx.setLineDash([5, 5]);
-      ctx.lineWidth = isFull ? 2.5 : 1.5;
+      ctx.save(); ctx.strokeStyle = "rgba(255,224,90,0.8)"; ctx.setLineDash([5, 5]); ctx.lineWidth = isFull ? 2.5 : 1.5;
       ctx.beginPath(); ctx.moveTo(sx, sz); ctx.lineTo(ex, ez); ctx.stroke();
       const [px, pz] = toM(this.plane.mesh.position.x, this.plane.mesh.position.z);
-      ctx.fillStyle = "#ffdd33";
-      ctx.beginPath(); ctx.arc(px, pz, isFull ? 6 : 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffdd33"; ctx.beginPath(); ctx.arc(px, pz, isFull ? 6 : 4, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
-    // Blue Storm Zone & White Next Zone
     const [zcx, zcz] = toM(this.zone.cx, this.zone.cz);
-    const zr = (this.zone.r / (MAP_RADIUS * 2)) * size;
     ctx.strokeStyle = "#00b4ff"; ctx.lineWidth = isFull ? 3 : 2;
-    ctx.beginPath(); ctx.arc(zcx, zcz, Math.max(1, zr), 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(zcx, zcz, Math.max(1, (this.zone.r / (MAP_RADIUS * 2)) * size), 0, Math.PI * 2); ctx.stroke();
 
     const [ncx, ncz] = toM(this.zone.nx, this.zone.nz);
-    const nr = (this.zone.nr / (MAP_RADIUS * 2)) * size;
     ctx.strokeStyle = "rgba(255,255,255,0.92)"; ctx.lineWidth = isFull ? 2 : 1.3;
-    ctx.beginPath(); ctx.arc(ncx, ncz, Math.max(1, nr), 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(ncx, ncz, Math.max(1, (this.zone.nr / (MAP_RADIUS * 2)) * size), 0, Math.PI * 2); ctx.stroke();
 
-    // Vehicles
     for (const v of this.vehicles.values()) {
       const [vx, vz] = toM(v.x, v.z);
-      ctx.fillStyle = "#00e5ff";
-      ctx.fillRect(vx - (isFull ? 4 : 2), vz - (isFull ? 4 : 2), isFull ? 8 : 4, isFull ? 8 : 4);
+      ctx.fillStyle = "#00e5ff"; ctx.fillRect(vx - (isFull ? 4 : 2), vz - (isFull ? 4 : 2), isFull ? 8 : 4, isFull ? 8 : 4);
     }
-
-    // Airdrops
     for (const ad of this.airdrops.values()) {
       if (ad.opened) continue;
       const [ax, az] = toM(ad.x, ad.z);
-      ctx.fillStyle = "#ff2a3c";
-      ctx.strokeStyle = "#ffb800";
-      ctx.lineWidth = 1.5;
-      const s = isFull ? 10 : 6;
-      ctx.fillRect(ax - s / 2, az - s / 2, s, s);
-      ctx.strokeRect(ax - s / 2, az - s / 2, s, s);
+      ctx.fillStyle = "#ff2a3c"; ctx.strokeStyle = "#ffb800"; ctx.lineWidth = 1.5;
+      const s = isFull ? 10 : 6; ctx.fillRect(ax - s / 2, az - s / 2, s, s); ctx.strokeRect(ax - s / 2, az - s / 2, s, s);
     }
-
-    // Squad teammates
     for (const c of this.combatants.values()) {
       if (!c.alive || !c.isTeammate) continue;
       const [tx, tz] = toM(c.x, c.z);
-      ctx.fillStyle = "#00e5ff";
-      ctx.beginPath(); ctx.arc(tx, tz, isFull ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#00e5ff"; ctx.beginPath(); ctx.arc(tx, tz, isFull ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Gunfire radar pings
+    // PHANTOM GHOST Radar Scan reveals all enemies within 125m!
+    const lp = this.getLocalPlayer();
+    if (lp && lp.activeSkill === "phantom_scan") {
+      for (const c of this.combatants.values()) {
+        if (!c.alive || c.id === lp.id || this.isFriendly(lp, c)) continue;
+        if (Math.hypot(c.x - lp.x, c.z - lp.z) <= 125) {
+          const [ex, ez] = toM(c.x, c.z);
+          ctx.fillStyle = "#ff253a"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(ex, ez, isFull ? 5.5 : 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+      }
+    }
+
     for (const ping of this.radarPings) {
       const [gx, gz] = toM(ping.x, ping.z);
-      ctx.fillStyle = "rgba(255, 45, 55, 0.92)";
-      ctx.beginPath(); ctx.arc(gx, gz, isFull ? 5 : 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,45,55,0.92)"; ctx.beginPath(); ctx.arc(gx, gz, isFull ? 5 : 3, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Local player arrow
-    const p = this.getLocalPlayer();
-    if (p && p.alive) {
-      const [px, pz] = toM(p.x, p.z);
+    if (lp && lp.alive) {
+      const [px, pz] = toM(lp.x, lp.z);
       const sc = isFull ? 1.5 : 1;
-      ctx.save();
-      ctx.translate(px, pz);
-      ctx.rotate(-this.camYaw);
+      ctx.save(); ctx.translate(px, pz); ctx.rotate(-this.camYaw);
       ctx.fillStyle = "#ffb800"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(0, -6 * sc); ctx.lineTo(4.5 * sc, 5 * sc); ctx.lineTo(0, 2.5 * sc); ctx.lineTo(-4.5 * sc, 5 * sc);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.restore();
+      ctx.beginPath(); ctx.moveTo(0, -6 * sc); ctx.lineTo(4.5 * sc, 5 * sc); ctx.lineTo(0, 2.5 * sc); ctx.lineTo(-4.5 * sc, 5 * sc);
+      ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
     }
   }
 
@@ -1890,24 +1903,21 @@ export class BattleRoyaleGame {
     const p = this.getLocalPlayer();
     if (!p) return;
     let poiName = "PULAU ALBAB";
-    for (const poi of POIS) {
-      if (Math.hypot(p.x - poi.x, p.z - poi.z) < poi.r) { poiName = poi.name; break; }
-    }
+    for (const poi of POIS) { if (Math.hypot(p.x - poi.x, p.z - poi.z) < poi.r) { poiName = poi.name; break; } }
     const agl = Math.max(0, Math.round(p.y - getTerrainHeight(p.x, p.z)));
     const outsideZone = p.alive && (p.state === "playing" || p.state === "driving") && Math.hypot(p.x - this.zone.cx, p.z - this.zone.cz) > this.zone.r;
-
-    // Compass heading in degrees (0 = North/-Z)
     const deg = (((-this.camYaw * 180) / Math.PI) % 360 + 360) % 360;
 
     this.ui.updateHud({
-      alive: this.getAliveCount(), kills: this.stats.kills,
-      hp: Math.round(p.hp), armor: Math.round(p.armor), vestLv: p.vestLv,
+      alive: this.getAliveCount(), kills: this.stats.kills, fps: this.currentFps,
+      hp: Math.round(p.hp), maxHp: p.maxHp, armor: Math.round(p.armor), vestLv: p.vestLv,
       state: p.state, agl, vSpeedKmh: Math.round(Math.abs(p.vy) * 3.6),
       poiName, compassDeg: deg,
       zonePhase: this.zone.phase + 1, zoneTimer: Math.max(0, Math.ceil(this.zone.timer)),
       zoneShrinking: this.zone.shrinking, outsideZone,
       damageFlash: this.damageFlash, damageArc: this.damageArc,
       inventory: this.inventory, reloadState: this.reloadState, healState: this.healState,
+      skillState: this.skillState, hero: this.getLocalHero(),
       spreadBloom: this.spreadBloom, ads: this.input.ads,
     });
   }

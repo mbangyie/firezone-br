@@ -1,5 +1,5 @@
-// ALBAB FIRE — Main Controller: Cinematic Opening, Career Rank, Lobby 360° Swipe, Online Room + Chat, Mobile & PC Controls
-import { SKINS, WEAPONS, OPENING_TIPS, getRankFromCareer } from "./config.js";
+// ALBAB FIRE PRO v3.0 — Main Controller: Fullscreen, 4-Tab Pro Settings, Hero Loadout & Emotes, BGM, Online Room & Mobile HUD
+import { SKINS, WEAPONS, OPENING_TIPS, DEFAULT_SETTINGS, getRankFromCareer } from "./config.js";
 import { NetworkManager, generateRoomCode } from "./network.js";
 import { BattleRoyaleGame } from "./game.js";
 import { sound } from "./audio.js";
@@ -20,6 +20,7 @@ const els = {
   openingTip: $("opening-tip"),
   btnEnterArena: $("btn-enter-arena"),
   btnSkipOpening: $("btn-skip-opening"),
+  btnFsOpening: $("btn-fs-opening"),
 
   lobbyOverlay: $("lobby-overlay"),
   hud: $("hud"),
@@ -27,6 +28,7 @@ const els = {
   scopeOverlay: $("scope-overlay"),
   damageVignette: $("damage-vignette"),
   zoneVignette: $("zone-vignette"),
+  skillVignette: $("skill-vignette"),
 
   btnOpenProfile: $("btn-open-profile"),
   lobbyAvatarLetter: $("lobby-avatar-letter"),
@@ -35,6 +37,66 @@ const els = {
   lobbyBooyahCount: $("lobby-booyah-count"),
   lobbyKillCount: $("lobby-kill-count"),
   heroSkinTitle: $("hero-skin-title"),
+  heroRoleSub: $("hero-role-sub"),
+
+  btnEmoteSalute: $("btn-emote-salute"),
+  btnEmoteJump: $("btn-emote-jump"),
+  btnToggleHeroCard: $("btn-toggle-hero-card"),
+  heroDetailCard: $("hero-detail-card"),
+  btnCloseHeroCard: $("btn-close-hero-card"),
+  hdcRole: $("hdc-role"),
+  hdcName: $("hdc-name"),
+  hdcLore: $("hdc-lore"),
+  hdcSkillIcon: $("hdc-skill-icon"),
+  hdcSkillName: $("hdc-skill-name"),
+  hdcSkillCd: $("hdc-skill-cd"),
+  hdcSkillDesc: $("hdc-skill-desc"),
+  hdcPassiveText: $("hdc-passive-text"),
+  hsHp: $("hs-hp"),
+  hsSpd: $("hs-spd"),
+  hsArm: $("hs-arm"),
+  hsPwr: $("hs-pwr"),
+  lobbyWeaponPicker: $("lobby-weapon-picker"),
+
+  btnFsLobby: $("btn-fs-lobby"),
+  btnSettingsLobby: $("btn-settings-lobby"),
+  btnSoundLobby: $("btn-sound-lobby"),
+  btnControlsHelp: $("btn-controls-help"),
+
+  settingsModal: $("settings-modal"),
+  settingsTabs: $("settings-tabs"),
+  setBtnFullscreen: $("set-btn-fullscreen"),
+  setAutoFs: $("set-auto-fs"),
+  setQuality: $("set-quality"),
+  setFps: $("set-fps"),
+  setShowFps: $("set-show-fps"),
+  setFov: $("set-fov"),
+  valFov: $("val-fov"),
+  setAimAssist: $("set-aim-assist"),
+  setSensGen: $("set-sens-gen"),
+  valSensGen: $("val-sens-gen"),
+  setSensAds: $("set-sens-ads"),
+  valSensAds: $("val-sens-ads"),
+  setSensSniper: $("set-sens-sniper"),
+  valSensSniper: $("val-sens-sniper"),
+  setInvertY: $("set-invert-y"),
+  setAutoLoot: $("set-auto-loot"),
+  setAutoSprint: $("set-auto-sprint"),
+  setLeftFire: $("set-left-fire"),
+  setTouchScale: $("set-touch-scale"),
+  valTouchScale: $("val-touch-scale"),
+  setTouchOpacity: $("set-touch-opacity"),
+  valTouchOpacity: $("val-touch-opacity"),
+  setChStyle: $("set-ch-style"),
+  setChColor: $("set-ch-color"),
+  setVolMaster: $("set-vol-master"),
+  valVolMaster: $("val-vol-master"),
+  setVolSfx: $("set-vol-sfx"),
+  valVolSfx: $("val-vol-sfx"),
+  setVolBgm: $("set-vol-bgm"),
+  valVolBgm: $("val-vol-bgm"),
+  setFootsteps: $("set-footsteps"),
+  btnResetSettings: $("btn-reset-settings"),
 
   profileModal: $("profile-modal"),
   inputName: $("input-name"),
@@ -42,11 +104,7 @@ const els = {
   modalBooyah: $("modal-booyah"),
   modalKills: $("modal-kills"),
   modalMatches: $("modal-matches"),
-
   skinSelector: $("skin-selector"),
-  btnQualityToggle: $("btn-quality-toggle"),
-  btnSoundLobby: $("btn-sound-lobby"),
-  btnControlsHelp: $("btn-controls-help"),
   helpModal: $("help-modal"),
 
   btnCreateRoom: $("btn-create-room"),
@@ -89,6 +147,7 @@ const els = {
   hudZoneTimer: $("hud-zone-timer"),
   hudAlive: $("hud-alive"),
   hudKills: $("hud-kills"),
+  hudFpsPill: $("hud-fps-pill"),
   compassStrip: $("compass-strip"),
   streakBanner: $("streak-banner"),
   zoneAlert: $("zone-alert"),
@@ -102,7 +161,8 @@ const els = {
   altMeters: $("alt-meters"),
   altSpeed: $("alt-speed"),
   killFeed: $("kill-feed"),
-  btnSoundHud: $("btn-sound-hud"),
+  btnFsHud: $("btn-fs-hud"),
+  btnSettingsHud: $("btn-settings-hud"),
   btnTouchToggle: $("btn-touch-toggle"),
   btnExitMatch: $("btn-exit-match"),
 
@@ -120,6 +180,9 @@ const els = {
   btnSpectateNext: $("btn-spectate-next"),
   btnSpectateLobby: $("btn-spectate-lobby"),
 
+  btnUseSkill: $("btn-use-skill"),
+  hudSkillIcon: $("hud-skill-icon"),
+  hudSkillLabel: $("hud-skill-label"),
   btnUseMedkit: $("btn-use-medkit"),
   btnUseGloo: $("btn-use-gloo"),
   btnUseGrenade: $("btn-use-grenade"),
@@ -156,12 +219,18 @@ const els = {
   btnBackLobby: $("btn-back-lobby"),
 };
 
-// Persistent Career & Profile
+// ==================== PERSISTENT STATE & SETTINGS ====================
+let settings = { ...DEFAULT_SETTINGS };
+try {
+  const s = JSON.parse(localStorage.getItem("albab_settings_v3") || "null");
+  if (s) settings = { ...settings, ...s };
+} catch (_e) {}
+
 let selectedSkin = parseInt(localStorage.getItem("albab_skin") || "0", 10) || 0;
 let career = { booyah: 0, kills: 0, matches: 0 };
 try {
-  const saved = JSON.parse(localStorage.getItem("albab_career") || "null");
-  if (saved) career = { ...career, ...saved };
+  const c = JSON.parse(localStorage.getItem("albab_career") || "null");
+  if (c) career = { ...career, ...c };
 } catch (_e) {}
 
 let roomPlayers = [];
@@ -169,24 +238,158 @@ let roomSquadMode = false;
 let rosterHeartbeat = null;
 let lastModeWasSolo = true;
 let touchEnabled = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
-let highQuality = true;
 let hitmarkerTimer = null, zoneAlertTimer = null, airdropTimer = null, streakTimer = null;
 
 els.inputName.value = localStorage.getItem("albab_name") || ("ALBAB_" + Math.floor(10 + Math.random() * 89));
+// On narrow phones, start hero detail card collapsed so the 3D hero stands 100% clear!
+if (window.innerWidth < 820) els.heroDetailCard.classList.add("hidden");
 
-function saveCareer() {
-  localStorage.setItem("albab_career", JSON.stringify(career));
-  refreshProfileUI();
+// ==================== FULLSCREEN PRO MANAGER ====================
+function isFullscreen() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement);
 }
 
+async function toggleFullscreen(forceEnter = false) {
+  try {
+    if (!isFullscreen()) {
+      const el = document.documentElement;
+      if (el.requestFullscreen) await el.requestFullscreen();
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      if (settings.lockLandscape && screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock("landscape").catch(() => {});
+      }
+    } else if (!forceEnter) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    }
+  } catch (_e) {}
+  syncFullscreenUI();
+}
+
+function syncFullscreenUI() {
+  const fs = isFullscreen();
+  const icon = fs ? "🗗" : "⛶";
+  els.btnFsLobby.textContent = icon;
+  els.btnFsHud.textContent = icon;
+  els.btnFsOpening.textContent = fs ? "🗗 KELUAR FULL" : "⛶ FULLSCREEN";
+  els.setBtnFullscreen.textContent = fs ? "🗗 KELUAR FULLSCREEN" : "⛶ AKTIFKAN";
+}
+document.addEventListener("fullscreenchange", syncFullscreenUI);
+document.addEventListener("webkitfullscreenchange", syncFullscreenUI);
+els.btnFsOpening.addEventListener("click", () => toggleFullscreen(false));
+els.btnFsLobby.addEventListener("click", () => toggleFullscreen(false));
+els.btnFsHud.addEventListener("click", (e) => { e.stopPropagation(); toggleFullscreen(false); });
+els.setBtnFullscreen.addEventListener("click", () => toggleFullscreen(false));
+
+// ==================== APPLY SETTINGS EVERYWHERE ====================
+function saveAndApplySettings() {
+  localStorage.setItem("albab_settings_v3", JSON.stringify(settings));
+  game.applySettings(settings);
+  sound.setVolumes(settings.volMaster, settings.volSfx, settings.volBgm, settings.footstepsAudio);
+
+  // Touch scale & opacity
+  document.documentElement.style.setProperty("--touch-scale", String(settings.touchScale / 100));
+  document.documentElement.style.setProperty("--touch-alpha", String(settings.touchOpacity / 100));
+  document.documentElement.style.setProperty("--ch-color", settings.crosshairColor);
+
+  // Crosshair style
+  els.crosshair.classList.remove("style-dot", "style-circle");
+  if (settings.crosshairStyle === "dot") els.crosshair.classList.add("style-dot");
+  else if (settings.crosshairStyle === "circle") els.crosshair.classList.add("style-circle");
+
+  // FPS counter visibility
+  els.hudFpsPill.classList.toggle("hidden", !settings.showFps);
+  syncSettingsControlsUI();
+}
+
+function syncSettingsControlsUI() {
+  els.setAutoFs.checked = !!settings.autoFullscreen;
+  els.setShowFps.checked = !!settings.showFps;
+  els.setFov.value = settings.fov; els.valFov.textContent = `${settings.fov}°`;
+  els.setSensGen.value = settings.sensGeneral; els.valSensGen.textContent = `${settings.sensGeneral}%`;
+  els.setSensAds.value = settings.sensAds; els.valSensAds.textContent = `${settings.sensAds}%`;
+  els.setSensSniper.value = settings.sensSniper; els.valSensSniper.textContent = `${settings.sensSniper}%`;
+  els.setInvertY.checked = !!settings.invertY;
+  els.setAutoLoot.checked = !!settings.autoLoot;
+  els.setAutoSprint.checked = !!settings.autoSprint;
+  els.setTouchScale.value = settings.touchScale; els.valTouchScale.textContent = `${settings.touchScale}%`;
+  els.setTouchOpacity.value = settings.touchOpacity; els.valTouchOpacity.textContent = `${settings.touchOpacity}%`;
+  els.setVolMaster.value = settings.volMaster; els.valVolMaster.textContent = `${settings.volMaster}%`;
+  els.setVolSfx.value = settings.volSfx; els.valVolSfx.textContent = `${settings.volSfx}%`;
+  els.setVolBgm.value = settings.volBgm; els.valVolBgm.textContent = `${settings.volBgm}%`;
+  els.setFootsteps.checked = !!settings.footstepsAudio;
+
+  const markSeg = (container, val) => {
+    container.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.val === String(val)));
+  };
+  markSeg(els.setQuality, settings.quality);
+  markSeg(els.setFps, settings.fpsLimit);
+  markSeg(els.setAimAssist, settings.aimAssist);
+  markSeg(els.setLeftFire, settings.leftFireMode);
+  markSeg(els.setChStyle, settings.crosshairStyle);
+  markSeg(els.setChColor, settings.crosshairColor);
+}
+
+// Settings modal tabs & listeners
+els.settingsTabs.addEventListener("click", (e) => {
+  const tab = e.target.closest(".stab");
+  if (!tab) return;
+  els.settingsTabs.querySelectorAll(".stab").forEach((b) => b.classList.toggle("active", b === tab));
+  document.querySelectorAll(".settings-pane").forEach((p) => p.classList.toggle("hidden", p.id !== tab.dataset.tab));
+});
+
+function bindSeg(container, key, isInt = false) {
+  container.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    settings[key] = isInt ? parseInt(btn.dataset.val, 10) : btn.dataset.val;
+    saveAndApplySettings();
+  });
+}
+bindSeg(els.setQuality, "quality");
+bindSeg(els.setFps, "fpsLimit", true);
+bindSeg(els.setAimAssist, "aimAssist");
+bindSeg(els.setLeftFire, "leftFireMode");
+bindSeg(els.setChStyle, "crosshairStyle");
+bindSeg(els.setChColor, "crosshairColor");
+
+els.setAutoFs.addEventListener("change", () => { settings.autoFullscreen = els.setAutoFs.checked; saveAndApplySettings(); });
+els.setShowFps.addEventListener("change", () => { settings.showFps = els.setShowFps.checked; saveAndApplySettings(); });
+els.setInvertY.addEventListener("change", () => { settings.invertY = els.setInvertY.checked; saveAndApplySettings(); });
+els.setAutoLoot.addEventListener("change", () => { settings.autoLoot = els.setAutoLoot.checked; saveAndApplySettings(); });
+els.setAutoSprint.addEventListener("change", () => { settings.autoSprint = els.setAutoSprint.checked; saveAndApplySettings(); });
+els.setFootsteps.addEventListener("change", () => { settings.footstepsAudio = els.setFootsteps.checked; saveAndApplySettings(); });
+
+[
+  [els.setFov, "fov"], [els.setSensGen, "sensGeneral"], [els.setSensAds, "sensAds"], [els.setSensSniper, "sensSniper"],
+  [els.setTouchScale, "touchScale"], [els.setTouchOpacity, "touchOpacity"],
+  [els.setVolMaster, "volMaster"], [els.setVolSfx, "volSfx"], [els.setVolBgm, "volBgm"],
+].forEach(([el, key]) => {
+  el.addEventListener("input", () => { settings[key] = parseInt(el.value, 10); saveAndApplySettings(); });
+});
+
+els.btnResetSettings.addEventListener("click", () => {
+  settings = { ...DEFAULT_SETTINGS };
+  saveAndApplySettings();
+});
+
+els.btnSettingsLobby.addEventListener("click", () => els.settingsModal.classList.remove("hidden"));
+els.btnSettingsHud.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (document.pointerLockElement) document.exitPointerLock();
+  els.settingsModal.classList.remove("hidden");
+});
+
+// ==================== CAREER & PROFILE ====================
+function saveCareer() { localStorage.setItem("albab_career", JSON.stringify(career)); refreshProfileUI(); }
 function refreshProfileUI() {
   const name = els.inputName.value.trim() || "ALBAB_Player";
   const rank = getRankFromCareer(career);
   els.lobbyPlayerName.textContent = name;
   els.lobbyAvatarLetter.textContent = name.charAt(0).toUpperCase();
   els.lobbyRankBadge.textContent = rank;
-  els.lobbyBooyahCount.textContent = `🏆 ${career.booyah} Booyah`;
-  els.lobbyKillCount.textContent = `💀 ${career.kills} Kill`;
+  els.lobbyBooyahCount.textContent = `🏆 ${career.booyah}`;
+  els.lobbyKillCount.textContent = `💀 ${career.kills}`;
   els.modalRank.textContent = rank;
   els.modalBooyah.textContent = career.booyah;
   els.modalKills.textContent = career.kills;
@@ -195,22 +398,21 @@ function refreshProfileUI() {
 
 // ==================== CINEMATIC ALBAB OPENING ====================
 function initOpeningSequence() {
-  // Spawn rising golden fire embers
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 28; i++) {
     const e = document.createElement("div");
     e.className = "ember";
     e.style.left = `${Math.random() * 100}%`;
-    e.style.animationDuration = `${2.6 + Math.random() * 3.8}s`;
+    e.style.animationDuration = `${2.4 + Math.random() * 3.8}s`;
     e.style.animationDelay = `${Math.random() * 3}s`;
     e.style.width = e.style.height = `${3 + Math.random() * 4}px`;
     els.openingEmbers.appendChild(e);
   }
 
   const stages = [
-    { pct: 22, text: "Memuat Tekstur Pulau ALBAB 3D..." },
-    { pct: 48, text: "Menyiapkan Pesawat ALBAB-01 & Parasut..." },
-    { pct: 76, text: "Mempersiapkan 8 Senjata, Airdrop & Buggy..." },
-    { pct: 100, text: "ALBAB FIRE Siap Dimainkan!" },
+    { pct: 25, text: "Memuat Pulau ALBAB 3D & Landmark..." },
+    { pct: 52, text: "Menyiapkan 6 Hero Skill & Emote..." },
+    { pct: 78, text: "Memuat Audio Multi-Channel & Airdrop..." },
+    { pct: 100, text: "ALBAB FIRE PRO Siap Dimainkan!" },
   ];
   let idx = 0;
   els.openingTip.textContent = OPENING_TIPS[Math.floor(Math.random() * OPENING_TIPS.length)];
@@ -228,17 +430,17 @@ function initOpeningSequence() {
       els.btnEnterArena.classList.remove("hidden");
       els.btnSkipOpening.classList.add("hidden");
     }
-  }, 420);
+  }, 380);
 
   function enterLobby() {
     clearInterval(stepTimer);
     sound.ensureContext();
     sound.playOpeningTheme();
+    setTimeout(() => { if (game.mode === "lobby") sound.startLobbyBgm(); }, 950);
     els.openingScreen.classList.add("fade-out");
     els.lobbyOverlay.classList.remove("hidden");
-    setTimeout(() => els.openingScreen.classList.add("hidden"), 650);
+    setTimeout(() => els.openingScreen.classList.add("hidden"), 620);
 
-    // If opened via ?room=XXXX invite link, pop open Join modal right away!
     const invite = new URLSearchParams(window.location.search).get("room");
     if (invite) {
       els.inputRoomCode.value = invite.toUpperCase().slice(0, 8);
@@ -247,25 +449,23 @@ function initOpeningSequence() {
       els.joinModal.classList.remove("hidden");
     }
   }
-
   els.btnEnterArena.addEventListener("click", enterLobby);
   els.btnSkipOpening.addEventListener("click", enterLobby);
 }
 
-// ==================== COMPASS HELPER ====================
+// ==================== COMPASS & HUD CALLBACKS ====================
 const COMPASS_LABELS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 function formatCompass(deg) {
   const idx = Math.round(deg / 45) % 8;
-  const prev = COMPASS_LABELS[(idx + 7) % 8];
-  const cur = COMPASS_LABELS[idx];
-  const next = COMPASS_LABELS[(idx + 1) % 8];
-  return `${prev}  •  ${Math.round(deg)}° ${cur}  •  ${next}`;
+  return `${COMPASS_LABELS[(idx + 7) % 8]}  •  ${Math.round(deg)}° ${COMPASS_LABELS[idx]}  •  ${COMPASS_LABELS[(idx + 1) % 8]}`;
 }
 
 const net = new NetworkManager();
 
 const uiCallbacks = {
-  onMatchStarted(aliveCount) {
+  onMatchStarted(aliveCount, hero) {
+    sound.stopLobbyBgm();
+    if (settings.autoFullscreen) toggleFullscreen(true);
     els.lobbyOverlay.classList.add("hidden");
     els.roomModal.classList.add("hidden");
     els.joinModal.classList.add("hidden");
@@ -276,6 +476,7 @@ const uiCallbacks = {
     els.killFeed.innerHTML = "";
     els.hudAlive.textContent = aliveCount;
     els.hudKills.textContent = "0";
+    if (hero) els.hudSkillIcon.textContent = hero.skill.icon;
     updateTouchVisibility();
     if (!touchEnabled) els.pointerLockHint.classList.remove("hidden");
   },
@@ -285,13 +486,14 @@ const uiCallbacks = {
     els.hudKills.textContent = d.kills;
     els.hudPoi.textContent = d.poiName;
     els.compassStrip.textContent = formatCompass(d.compassDeg);
+    els.hudFpsPill.textContent = `${d.fps} FPS`;
 
     const mins = Math.floor(d.zoneTimer / 60);
     const secs = String(d.zoneTimer % 60).padStart(2, "0");
     els.hudZoneTimer.textContent = `${d.zoneShrinking ? "SUSUT" : "Z" + d.zonePhase} • ${mins}:${secs}`;
 
     els.hudHpVal.textContent = d.hp;
-    els.hudHpFill.style.width = `${Math.max(0, Math.min(100, (d.hp / 200) * 100))}%`;
+    els.hudHpFill.style.width = `${Math.max(0, Math.min(100, (d.hp / (d.maxHp || 200)) * 100))}%`;
     els.hudArmorVal.textContent = d.armor;
     els.hudArmorFill.style.width = `${Math.max(0, Math.min(100, d.armor))}%`;
     els.hudVestLv.textContent = `Lv.${d.vestLv}`;
@@ -299,6 +501,23 @@ const uiCallbacks = {
     els.hudMedkits.textContent = d.inventory.medkits;
     els.hudGloo.textContent = d.inventory.glooCount;
     els.hudGrenades.textContent = d.inventory.grenades;
+
+    // Active Hero Skill button state
+    if (d.skillState) {
+      els.btnUseSkill.classList.toggle("active", d.skillState.active);
+      els.btnUseSkill.classList.toggle("ready", !d.skillState.active && d.skillState.cooldown <= 0);
+      els.btnUseSkill.classList.toggle("cooldown", !d.skillState.active && d.skillState.cooldown > 0);
+      if (d.skillState.active) els.hudSkillLabel.textContent = `${Math.ceil(d.skillState.timer)}d`;
+      else if (d.skillState.cooldown > 0) els.hudSkillLabel.textContent = `${Math.ceil(d.skillState.cooldown)}s`;
+      else els.hudSkillLabel.textContent = "SIAP";
+      els.skillVignette.style.opacity = d.skillState.active ? "0.7" : "0";
+    }
+
+    // Left fire button mode (always / ads / off)
+    if (touchEnabled) {
+      const showLeft = settings.leftFireMode === "always" || (settings.leftFireMode === "ads" && d.ads);
+      els.touchFireLeft.classList.toggle("hidden", !showLeft);
+    }
 
     for (let i = 0; i < 3; i++) {
       const s = d.inventory.slots[i];
@@ -352,11 +571,8 @@ const uiCallbacks = {
 
     if (d.healState.active) {
       els.healBarWrap.classList.remove("hidden");
-      const pct = ((d.healState.duration - d.healState.timer) / d.healState.duration) * 100;
-      els.healFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
-    } else {
-      els.healBarWrap.classList.add("hidden");
-    }
+      els.healFill.style.width = `${Math.max(0, Math.min(100, ((d.healState.duration - d.healState.timer) / d.healState.duration) * 100))}%`;
+    } else els.healBarWrap.classList.add("hidden");
 
     const chSize = d.ads ? 18 : Math.round(28 + d.spreadBloom * 500);
     els.crosshair.style.width = `${chSize}px`;
@@ -369,18 +585,14 @@ const uiCallbacks = {
       els.damageArc.classList.remove("hidden");
       els.damageArc.style.transform = `rotate(${d.damageArc.angleDeg}deg)`;
       els.damageArc.style.opacity = String(Math.min(1, d.damageArc.timer * 1.4));
-    } else {
-      els.damageArc.classList.add("hidden");
-    }
+    } else els.damageArc.classList.add("hidden");
   },
 
   setScopeVisible(visible) { els.scopeOverlay.classList.toggle("hidden", !visible); },
-
   setVehiclePrompt(show, isDriving) {
     els.btnVehicleAction.classList.toggle("hidden", !show);
     els.btnVehicleAction.textContent = isDriving ? "🚗 [F] KELUAR BUGGY" : "🚗 [F] NAIK BUGGY";
   },
-
   setLootPrompt(item) {
     if (!item) { els.btnLootAction.classList.add("hidden"); return; }
     let lbl = "Item";
@@ -394,14 +606,12 @@ const uiCallbacks = {
     els.btnLootAction.textContent = lbl;
     els.btnLootAction.classList.remove("hidden");
   },
-
   showHitmarker(isHead) {
     els.hitmarker.classList.remove("hidden");
     els.hitmarker.classList.toggle("headshot", !!isHead);
     clearTimeout(hitmarkerTimer);
     hitmarkerTimer = setTimeout(() => els.hitmarker.classList.add("hidden"), 130);
   },
-
   spawnDamageNumber(x, y, dmg, isHead) {
     const el = document.createElement("div");
     el.className = "dmg-pop" + (isHead ? " hs" : "");
@@ -411,7 +621,6 @@ const uiCallbacks = {
     els.damageNumbers.appendChild(el);
     setTimeout(() => el.remove(), 660);
   },
-
   pushKillFeed(killer, victim, wep, isHead) {
     const row = document.createElement("div");
     row.className = "kf-item";
@@ -421,42 +630,32 @@ const uiCallbacks = {
     while (els.killFeed.children.length > 4) els.killFeed.lastChild.remove();
     setTimeout(() => row.remove(), 7500);
   },
-
   flashStreak(text) {
     els.streakBanner.textContent = text;
     els.streakBanner.classList.remove("hidden");
     clearTimeout(streakTimer);
     streakTimer = setTimeout(() => els.streakBanner.classList.add("hidden"), 2800);
   },
-
   flashZoneAlert(text) {
     els.zoneAlert.textContent = text;
     els.zoneAlert.classList.remove("hidden");
     clearTimeout(zoneAlertTimer);
     zoneAlertTimer = setTimeout(() => els.zoneAlert.classList.add("hidden"), 4200);
   },
-
   flashAirdropAlert(text) {
     els.airdropAlert.textContent = text;
     els.airdropAlert.classList.remove("hidden");
     clearTimeout(airdropTimer);
     airdropTimer = setTimeout(() => els.airdropAlert.classList.add("hidden"), 4800);
   },
-
-  showSpectate(name) {
-    els.spectateTarget.textContent = name;
-    els.spectateBar.classList.remove("hidden");
-  },
-
+  showSpectate(name) { els.spectateTarget.textContent = name; els.spectateBar.classList.remove("hidden"); },
   showMatchEnd({ isWin, rank, kills, damage, timeSec, winnerName }) {
-    career.matches++;
-    career.kills += kills;
-    if (isWin) career.booyah++;
+    career.matches++; career.kills += kills; if (isWin) career.booyah++;
     saveCareer();
-
     els.spectateBar.classList.add("hidden");
     els.scopeOverlay.classList.add("hidden");
     els.fullmapOverlay.classList.add("hidden");
+    els.skillVignette.style.opacity = "0";
     els.endOverlay.classList.remove("hidden");
 
     els.endTitle.textContent = isWin ? "ALBAB BOOYAH!" : "TERELIMINASI";
@@ -465,7 +664,6 @@ const uiCallbacks = {
     els.endSubtitle.textContent = isWin
       ? "Luar biasa! Kamu menguasai Pulau ALBAB!"
       : winnerName ? `Pemenang match: ${winnerName}` : "Coba lagi di pertandingan berikutnya!";
-
     els.statRank.textContent = `#${rank}`;
     els.statKills.textContent = kills;
     els.statDamage.textContent = damage;
@@ -480,52 +678,67 @@ function escapeHtml(str) {
 
 const game = new BattleRoyaleGame(els.canvas, els.minimap, els.fullmapCanvas, net, uiCallbacks);
 game.setLocalProfile(els.inputName.value, selectedSkin);
+saveAndApplySettings();
 refreshProfileUI();
 initOpeningSequence();
 
-// ==================== LOBBY 360° HERO ROTATION ====================
+// ==================== LOBBY 360° ROTATION & HERO LOADOUT ====================
 let lobbyDragX = null;
-els.canvas.addEventListener("pointerdown", (e) => {
-  if (game.mode === "lobby") lobbyDragX = e.clientX;
-});
+els.canvas.addEventListener("pointerdown", (e) => { if (game.mode === "lobby") lobbyDragX = e.clientX; });
 window.addEventListener("pointermove", (e) => {
-  if (game.mode === "lobby" && lobbyDragX !== null) {
-    game.rotateLobbyHero(e.clientX - lobbyDragX);
-    lobbyDragX = e.clientX;
-  }
+  if (game.mode === "lobby" && lobbyDragX !== null) { game.rotateLobbyHero(e.clientX - lobbyDragX); lobbyDragX = e.clientX; }
 });
 window.addEventListener("pointerup", () => { lobbyDragX = null; });
 
-// ==================== PROFILE, SKINS & MODALS ====================
-function renderSkinSelection() {
-  const sk = SKINS[selectedSkin % SKINS.length] || SKINS[0];
-  els.heroSkinTitle.textContent = sk.name;
+function renderHeroSelection() {
+  const hero = SKINS[selectedSkin % SKINS.length] || SKINS[0];
+  els.heroSkinTitle.textContent = hero.name;
+  els.heroRoleSub.textContent = `${hero.role} — Geser 360°`;
+  els.hdcRole.textContent = hero.role;
+  els.hdcName.textContent = hero.name;
+  els.hdcLore.textContent = hero.lore;
+  els.hdcSkillIcon.textContent = hero.skill.icon;
+  els.hdcSkillName.textContent = hero.skill.name;
+  els.hdcSkillCd.textContent = `Skill Aktif [V] • CD ${hero.skill.cooldown} dtk`;
+  els.hdcSkillDesc.textContent = hero.skill.desc;
+  els.hdcPassiveText.textContent = hero.passive;
+  els.hsHp.style.width = `${hero.stats.hp}%`;
+  els.hsSpd.style.width = `${hero.stats.speed}%`;
+  els.hsArm.style.width = `${hero.stats.armor}%`;
+  els.hsPwr.style.width = `${hero.stats.power}%`;
   els.skinSelector.querySelectorAll(".skin-pill").forEach((btn) => {
     btn.classList.toggle("active", parseInt(btn.dataset.skin, 10) === selectedSkin);
   });
 }
-renderSkinSelection();
+renderHeroSelection();
 
 els.skinSelector.addEventListener("click", (e) => {
   const btn = e.target.closest(".skin-pill");
   if (!btn) return;
-  sound.ensureContext();
-  sound.playPickup();
+  sound.ensureContext(); sound.playPickup();
   selectedSkin = parseInt(btn.dataset.skin, 10);
   localStorage.setItem("albab_skin", String(selectedSkin));
-  renderSkinSelection();
+  renderHeroSelection();
   game.setLocalProfile(els.inputName.value, selectedSkin);
 });
+
+els.lobbyWeaponPicker.addEventListener("click", (e) => {
+  const btn = e.target.closest(".wchip");
+  if (!btn) return;
+  sound.ensureContext(); sound.playReload();
+  els.lobbyWeaponPicker.querySelectorAll(".wchip").forEach((b) => b.classList.toggle("active", b === btn));
+  game.setLobbyWeapon(btn.dataset.wep);
+});
+
+els.btnEmoteSalute.addEventListener("click", () => { sound.ensureContext(); game.triggerLobbyEmote("salute"); });
+els.btnEmoteJump.addEventListener("click", () => { sound.ensureContext(); game.triggerLobbyEmote("jump"); });
+els.btnToggleHeroCard.addEventListener("click", () => els.heroDetailCard.classList.toggle("hidden"));
+els.btnCloseHeroCard.addEventListener("click", () => els.heroDetailCard.classList.add("hidden"));
 
 els.btnOpenProfile.addEventListener("click", () => els.profileModal.classList.remove("hidden"));
 els.btnOpenJoin.addEventListener("click", () => els.joinModal.classList.remove("hidden"));
 els.btnControlsHelp.addEventListener("click", () => els.helpModal.classList.remove("hidden"));
-
-document.querySelectorAll("[data-close]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    $(btn.dataset.close)?.classList.add("hidden");
-  });
-});
+document.querySelectorAll("[data-close]").forEach((btn) => btn.addEventListener("click", () => $(btn.dataset.close)?.classList.add("hidden")));
 
 els.inputName.addEventListener("input", () => {
   const val = els.inputName.value.trim() || "ALBAB_Player";
@@ -533,15 +746,8 @@ els.inputName.addEventListener("input", () => {
   game.setLocalProfile(val, selectedSkin);
   refreshProfileUI();
 });
-
 els.sliderBotsHome.addEventListener("input", () => { els.labelBotsHome.textContent = els.sliderBotsHome.value; });
 els.sliderBotsRoom.addEventListener("input", () => { els.labelBotsRoom.textContent = els.sliderBotsRoom.value; });
-
-els.btnQualityToggle.addEventListener("click", () => {
-  highQuality = !highQuality;
-  game.setQuality(highQuality);
-  els.btnQualityToggle.textContent = highQuality ? "✨ HD" : "⚡ LITE";
-});
 
 // ==================== MULTIPLAYER ROOM + SQUAD + CHAT ====================
 function appendChat(name, text) {
@@ -551,7 +757,6 @@ function appendChat(name, text) {
   els.roomChatLog.appendChild(div);
   els.roomChatLog.scrollTop = els.roomChatLog.scrollHeight;
 }
-
 function renderRoster() {
   els.rosterCount.textContent = String(roomPlayers.length);
   els.rosterList.innerHTML = "";
@@ -564,113 +769,67 @@ function renderRoster() {
     els.rosterList.appendChild(item);
   }
 }
-
-function broadcastRoster() {
-  if (!net.isHost || !net.connected) return;
-  net.broadcast({ t: "roster", players: roomPlayers, squad: roomSquadMode });
-}
+function broadcastRoster() { if (net.isHost && net.connected) net.broadcast({ t: "roster", players: roomPlayers, squad: roomSquadMode }); }
 
 net.onStatus = (status, text) => {
   els.roomConnStatus.textContent = text;
   els.roomConnStatus.classList.toggle("warn", status !== "connected");
 };
-
 net.onMessage = (msg) => {
   if (msg.t === "join" && net.isHost) {
     if (game.mode === "match") return;
     if (!roomPlayers.some((p) => p.id === msg.id) && roomPlayers.length < 16) {
       roomPlayers.push({ id: msg.id, name: msg.name || "Pemain", skin: msg.skin || 0, isHost: false });
-      renderRoster();
-      appendChat("SISTEM", `${msg.name || "Pemain"} bergabung ke Room ALBAB!`);
+      renderRoster(); appendChat("SISTEM", `${msg.name || "Pemain"} bergabung ke Room ALBAB!`);
     }
-    broadcastRoster();
-    return;
+    broadcastRoster(); return;
   }
-  if (msg.t === "leave" && net.isHost) {
-    roomPlayers = roomPlayers.filter((p) => p.id !== msg.id);
-    renderRoster();
-    broadcastRoster();
-    return;
-  }
+  if (msg.t === "leave" && net.isHost) { roomPlayers = roomPlayers.filter((p) => p.id !== msg.id); renderRoster(); broadcastRoster(); return; }
   if (msg.t === "roster" && !net.isHost) {
-    roomPlayers = msg.players || [];
-    roomSquadMode = !!msg.squad;
+    roomPlayers = msg.players || []; roomSquadMode = !!msg.squad;
     if (roomPlayers.some((p) => p.id === net.playerId)) {
       net.stopJoinRetry();
       els.roomConnStatus.textContent = `Terhubung • Mode: ${roomSquadMode ? "SQUAD 1 TIM" : "SOLO FFA"}`;
       els.roomConnStatus.classList.remove("warn");
     }
-    renderRoster();
-    return;
+    renderRoster(); return;
   }
-  if (msg.t === "chat") {
-    appendChat(msg.name, msg.text);
-    if (net.isHost) net.broadcast(msg);
-    return;
-  }
-  if (msg.t === "start" && !net.isHost) {
-    lastModeWasSolo = false;
-    game.startMatch(msg.config, false);
-    return;
-  }
+  if (msg.t === "chat") { appendChat(msg.name, msg.text); if (net.isHost) net.broadcast(msg); return; }
+  if (msg.t === "start" && !net.isHost) { lastModeWasSolo = false; game.startMatch(msg.config, false); return; }
   game.handleNetworkMessage(msg);
 };
 
 function enterRoomModal(code, isHost) {
-  els.joinModal.classList.add("hidden");
-  els.roomModal.classList.remove("hidden");
+  els.joinModal.classList.add("hidden"); els.roomModal.classList.remove("hidden");
   els.roomCodeText.textContent = code;
   els.roleBadge.textContent = isHost ? "HOST" : "PEMAIN";
   els.hostControls.classList.toggle("hidden", !isHost);
   els.btnStartMatch.classList.toggle("hidden", !isHost);
   els.clientWaitBox.classList.toggle("hidden", isHost);
   els.roomChatLog.innerHTML = "";
-  appendChat("ALBAB", `Selamat datang di Room ${code}! Bagikan link WA untuk mabar.`);
-
+  appendChat("ALBAB", `Room ${code} siap! Bagikan Link WA untuk mabar.`);
   const me = { id: net.playerId, name: game.localName, skin: selectedSkin, isHost };
-  roomPlayers = [me];
-  renderRoster();
+  roomPlayers = [me]; renderRoster();
   net.connect(code, isHost, me);
   clearInterval(rosterHeartbeat);
   if (isHost) rosterHeartbeat = setInterval(() => { if (game.mode === "lobby") broadcastRoster(); }, 2000);
 }
-
-function leaveRoom() {
-  clearInterval(rosterHeartbeat);
-  net.disconnect();
-  roomPlayers = [];
-  els.roomModal.classList.add("hidden");
-}
+function leaveRoom() { clearInterval(rosterHeartbeat); net.disconnect(); roomPlayers = []; els.roomModal.classList.add("hidden"); }
 
 els.btnCreateRoom.addEventListener("click", () => { sound.ensureContext(); enterRoomModal(generateRoomCode(), true); });
 els.btnJoinRoom.addEventListener("click", () => {
   sound.ensureContext();
   const code = els.inputRoomCode.value.trim().toUpperCase();
-  if (code.length < 3) {
-    els.joinStatusMsg.textContent = "Masukkan kode room yang valid (contoh: ALB7K).";
-    els.joinStatusMsg.classList.remove("hidden");
-    return;
-  }
+  if (code.length < 3) { els.joinStatusMsg.textContent = "Masukkan kode room valid (cth: ALB7K)."; els.joinStatusMsg.classList.remove("hidden"); return; }
   enterRoomModal(code, false);
 });
 els.btnLeaveRoom.addEventListener("click", leaveRoom);
-
-els.btnModeFfa.addEventListener("click", () => {
-  roomSquadMode = false;
-  els.btnModeFfa.classList.add("active"); els.btnModeSquad.classList.remove("active");
-  broadcastRoster();
-});
-els.btnModeSquad.addEventListener("click", () => {
-  roomSquadMode = true;
-  els.btnModeSquad.classList.add("active"); els.btnModeFfa.classList.remove("active");
-  broadcastRoster();
-});
+els.btnModeFfa.addEventListener("click", () => { roomSquadMode = false; els.btnModeFfa.classList.add("active"); els.btnModeSquad.classList.remove("active"); broadcastRoster(); });
+els.btnModeSquad.addEventListener("click", () => { roomSquadMode = true; els.btnModeSquad.classList.add("active"); els.btnModeFfa.classList.remove("active"); broadcastRoster(); });
 
 function sendChatMsg() {
-  const txt = els.inputChat.value.trim();
-  if (!txt) return;
-  els.inputChat.value = "";
-  appendChat(game.localName, txt);
+  const txt = els.inputChat.value.trim(); if (!txt) return;
+  els.inputChat.value = ""; appendChat(game.localName, txt);
   const msg = { t: "chat", name: game.localName, text: txt };
   if (net.isHost) net.broadcast(msg); else net.sendToHost(msg);
 }
@@ -679,49 +838,41 @@ els.inputChat.addEventListener("keydown", (e) => { if (e.key === "Enter") sendCh
 
 els.btnCopyCode.addEventListener("click", () => {
   navigator.clipboard?.writeText(net.roomCode || "").catch(() => {});
-  els.btnCopyCode.textContent = "✓ Tersalin!";
-  setTimeout(() => (els.btnCopyCode.textContent = "📋 Salin Kode"), 1500);
+  els.btnCopyCode.textContent = "✓ Tersalin!"; setTimeout(() => (els.btnCopyCode.textContent = "📋 Salin Kode"), 1500);
 });
 els.btnCopyLink.addEventListener("click", () => {
   const url = `${location.origin}${location.pathname}?room=${encodeURIComponent(net.roomCode || "")}`;
   navigator.clipboard?.writeText(url).catch(() => {});
-  els.btnCopyLink.textContent = "✓ Link WA Tersalin!";
-  setTimeout(() => (els.btnCopyLink.textContent = "🔗 Salin Link WA"), 1800);
+  els.btnCopyLink.textContent = "✓ Link WA Tersalin!"; setTimeout(() => (els.btnCopyLink.textContent = "🔗 Salin Link WA"), 1800);
 });
 
 function startHostOnlineMatch() {
   const botCount = parseInt(els.sliderBotsRoom.value, 10) || 0;
   const safeBots = roomSquadMode ? Math.max(4, botCount) : (roomPlayers.length + botCount < 2 ? 1 : botCount);
   const config = game.buildMatchConfig(roomPlayers, safeBots, roomSquadMode);
-  lastModeWasSolo = false;
-  net.broadcast({ t: "start", config });
-  game.startMatch(config, false);
+  lastModeWasSolo = false; net.broadcast({ t: "start", config }); game.startMatch(config, false);
 }
 els.btnStartMatch.addEventListener("click", () => { sound.ensureContext(); startHostOnlineMatch(); });
 
 function startSoloOfflineMatch() {
   const botCount = parseInt(els.sliderBotsHome.value, 10) || 11;
   const me = { id: net.playerId, name: game.localName, skin: selectedSkin, isHost: true };
-  const config = game.buildMatchConfig([me], botCount, false);
   lastModeWasSolo = true;
-  game.startMatch(config, true);
+  game.startMatch(game.buildMatchConfig([me], botCount, false), true);
 }
 els.btnPlaySolo.addEventListener("click", () => { sound.ensureContext(); startSoloOfflineMatch(); });
-
 els.btnPlayAgain.addEventListener("click", () => {
   sound.ensureContext();
-  if (lastModeWasSolo) startSoloOfflineMatch();
-  else if (net.isHost) startHostOnlineMatch();
+  if (lastModeWasSolo) startSoloOfflineMatch(); else if (net.isHost) startHostOnlineMatch();
 });
 
 function goBackToLobby() {
-  els.hud.classList.add("hidden");
-  els.endOverlay.classList.add("hidden");
-  els.spectateBar.classList.add("hidden");
-  els.scopeOverlay.classList.add("hidden");
-  els.fullmapOverlay.classList.add("hidden");
+  els.hud.classList.add("hidden"); els.endOverlay.classList.add("hidden");
+  els.spectateBar.classList.add("hidden"); els.scopeOverlay.classList.add("hidden");
+  els.fullmapOverlay.classList.add("hidden"); els.skillVignette.style.opacity = "0";
   els.lobbyOverlay.classList.remove("hidden");
   game.returnToLobby();
+  sound.startLobbyBgm();
 }
 els.btnBackLobby.addEventListener("click", goBackToLobby);
 els.btnExitMatch.addEventListener("click", goBackToLobby);
@@ -738,20 +889,26 @@ els.minimapWrap.addEventListener("click", (e) => { e.stopPropagation(); toggleFu
 els.btnFullmapHud.addEventListener("click", (e) => { e.stopPropagation(); toggleFullMap(); });
 els.btnCloseFullmap.addEventListener("click", () => { game.fullMapOpen = false; els.fullmapOverlay.classList.add("hidden"); });
 
-function updateSoundBtns() {
-  const icon = sound.muted ? "🔇" : "🔊";
-  els.btnSoundLobby.textContent = icon;
-  els.btnSoundHud.textContent = icon;
+els.btnSoundLobby.addEventListener("click", () => {
+  const m = sound.toggleMute();
+  els.btnSoundLobby.textContent = m ? "🔇" : "🔊";
+});
+
+// ==================== SENSITIVITY HELPER ====================
+function getLookSensitivity(isTouch) {
+  const slot = game.inventory.slots[game.inventory.activeSlot];
+  const w = slot ? WEAPONS[slot.id] : null;
+  let pct = settings.sensGeneral;
+  if (game.input.ads) pct = (w && w.isSniper) ? settings.sensSniper : settings.sensAds;
+  const base = isTouch ? 0.0052 : 0.0024;
+  return base * (pct / 100);
 }
-els.btnSoundLobby.addEventListener("click", () => { sound.toggleMute(); updateSoundBtns(); });
-els.btnSoundHud.addEventListener("click", () => { sound.toggleMute(); updateSoundBtns(); });
 
 // ==================== PC KEYBOARD & MOUSE ====================
 document.addEventListener("keydown", (e) => {
   if (game.mode !== "match") return;
   if (document.activeElement && document.activeElement.tagName === "INPUT") return;
   game.keys[e.code] = true;
-
   if (e.code === "Space") {
     const p = game.getLocalPlayer();
     if (p && (p.state === "in_plane" || p.state === "skydiving")) { e.preventDefault(); game.triggerDropAction(); }
@@ -761,6 +918,7 @@ document.addEventListener("keydown", (e) => {
     if (p && (p.state === "in_plane" || p.state === "skydiving")) game.triggerDropAction();
     else game.toggleVehicle();
   }
+  if (e.code === "KeyV") game.activateHeroSkill();
   if (e.code === "KeyR") game.startReload();
   if (e.code === "KeyH") game.startHeal();
   if (e.code === "KeyG") game.deployGlooWall();
@@ -775,7 +933,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("keyup", (e) => { game.keys[e.code] = false; });
 
 els.canvas.addEventListener("click", () => {
-  if (game.mode !== "match" || touchEnabled || game.matchEnded || game.fullMapOpen) return;
+  if (game.mode !== "match" || touchEnabled || game.matchEnded || game.fullMapOpen || !els.settingsModal.classList.contains("hidden")) return;
   sound.ensureContext();
   if (document.pointerLockElement !== els.canvas && els.canvas.requestPointerLock) els.canvas.requestPointerLock();
 });
@@ -785,9 +943,10 @@ document.addEventListener("pointerlockchange", () => {
 });
 document.addEventListener("mousemove", (e) => {
   if (game.mode !== "match" || !game.pointerLocked) return;
-  const sens = game.input.ads ? 0.0014 : 0.0024;
+  const sens = getLookSensitivity(false);
+  const ySign = settings.invertY ? -1 : 1;
   game.camYaw -= e.movementX * sens;
-  game.camPitch = Math.max(-0.95, Math.min(1.15, game.camPitch + e.movementY * sens));
+  game.camPitch = Math.max(-0.95, Math.min(1.15, game.camPitch + e.movementY * sens * ySign));
 });
 document.addEventListener("mousedown", (e) => {
   if (game.mode !== "match" || !game.pointerLocked) return;
@@ -800,10 +959,10 @@ document.addEventListener("mouseup", (e) => {
 });
 document.addEventListener("contextmenu", (e) => { if (game.mode === "match") e.preventDefault(); });
 
-// Clickable HUD action buttons
 els.btnDropAction.addEventListener("click", (e) => { e.stopPropagation(); sound.ensureContext(); game.triggerDropAction(); });
 els.btnVehicleAction.addEventListener("click", (e) => { e.stopPropagation(); game.toggleVehicle(); });
 els.btnLootAction.addEventListener("click", (e) => { e.stopPropagation(); game.tryPickupNearby(true); });
+els.btnUseSkill.addEventListener("click", (e) => { e.stopPropagation(); game.activateHeroSkill(); });
 els.btnUseMedkit.addEventListener("click", (e) => { e.stopPropagation(); game.startHeal(); });
 els.btnUseGloo.addEventListener("click", (e) => { e.stopPropagation(); game.deployGlooWall(); });
 els.btnUseGrenade.addEventListener("click", (e) => { e.stopPropagation(); game.throwGrenade(); });
@@ -844,14 +1003,13 @@ function updateJoy(cx, cy) {
   els.touchJoyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
   game.input.moveX = dx / JOY_MAX;
   game.input.moveZ = dy / JOY_MAX;
-  game.input.sprint = dist > JOY_MAX * 0.85 && dy < -14;
+  game.input.sprint = settings.autoSprint && dist > JOY_MAX * 0.85 && dy < -14;
 }
 
 let lookTouchId = null, lastLook = { x: 0, y: 0 };
 els.touchLookZone.addEventListener("touchstart", (e) => {
   if (lookTouchId !== null) return;
-  const t = e.changedTouches[0];
-  lookTouchId = t.identifier;
+  const t = e.changedTouches[0]; lookTouchId = t.identifier;
   lastLook = { x: t.clientX, y: t.clientY };
 }, { passive: false });
 els.touchLookZone.addEventListener("touchmove", (e) => {
@@ -859,9 +1017,10 @@ els.touchLookZone.addEventListener("touchmove", (e) => {
     e.preventDefault();
     const dx = t.clientX - lastLook.x, dy = t.clientY - lastLook.y;
     lastLook = { x: t.clientX, y: t.clientY };
-    const sens = game.input.ads ? 0.003 : 0.0052;
+    const sens = getLookSensitivity(true);
+    const ySign = settings.invertY ? -1 : 1;
     game.camYaw -= dx * sens;
-    game.camPitch = Math.max(-0.95, Math.min(1.15, game.camPitch + dy * sens));
+    game.camPitch = Math.max(-0.95, Math.min(1.15, game.camPitch + dy * sens * ySign));
   }
 }, { passive: false });
 function resetLook(e) { for (const t of e.changedTouches) if (t.identifier === lookTouchId) lookTouchId = null; }

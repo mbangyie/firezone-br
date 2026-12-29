@@ -64,6 +64,11 @@ export class IslandMap {
       this.tex.waterTex.offset.x = (this.tex.waterTex.offset.x + dt * 0.035) % 1;
       this.tex.waterTex.offset.y = (this.tex.waterTex.offset.y + dt * 0.02) % 1;
     }
+    // Blinking aviation beacon on ALBAB PEAK radar tower
+    if (this.beaconLight) {
+      const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.006);
+      this.beaconLight.scale.setScalar(0.85 + pulse * 0.45);
+    }
   }
 
   _buildSkyAndLights() {
@@ -168,7 +173,7 @@ export class IslandMap {
   }
 
   _buildIconicLandmarks() {
-    // 1. ALBAB PEAK Helipad & Tactical Radar Landmark (center summit)
+    // 1. ALBAB PEAK Helipad & Tactical Radio Tower Landmark (center summit)
     const py = getTerrainHeight(0, 0);
     const pad = new THREE.Mesh(
       new THREE.CylinderGeometry(7.2, 7.8, 0.6, 20),
@@ -178,6 +183,75 @@ export class IslandMap {
     this.group.add(pad);
     this.lootSpawns.push({ x: 0, y: py + 0.7, z: 0 });
     this.lootSpawns.push({ x: 4, y: py + 0.7, z: -3 });
+
+    // ALBAB Radio Tower beside helipad with blinking red aviation beacon
+    const rtY = getTerrainHeight(11, -9);
+    const mast = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 1.35, 24, 4),
+      new THREE.MeshLambertMaterial({ color: 0xc83e32, flatShading: true })
+    );
+    mast.position.set(11, rtY + 11.5, -9);
+    this.group.add(mast);
+    this.beaconLight = new THREE.Mesh(
+      new THREE.SphereGeometry(0.65, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff2233 })
+    );
+    this.beaconLight.position.set(11, rtY + 23.8, -9);
+    this.group.add(this.beaconLight);
+    this._addBoxCollider(9.8, 12.2, rtY - 1, rtY + 12, -10.2, -7.8);
+
+    // 1b. ALBAB HARBOR Wooden Pier extending into turquoise sea
+    const pierMat = new THREE.MeshLambertMaterial({ color: 0x8b6239, flatShading: true });
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(24, 0.55, 5.4), pierMat);
+    pier.position.set(-MAP_RADIUS + 26, 1.05, 34);
+    this.group.add(pier);
+    [-10, -4, 2, 8].forEach((ox) => {
+      [-2.2, 2.2].forEach((oz) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 3.2, 6), pierMat);
+        post.position.set(-MAP_RADIUS + 26 + ox, 0.1, 34 + oz);
+        this.group.add(post);
+      });
+    });
+    this.lootSpawns.push({ x: -MAP_RADIUS + 20, y: 1.7, z: 34 });
+
+    // 1c. Strategic Watchtowers & Sandbag Bunkers
+    const wtMat = new THREE.MeshLambertMaterial({ color: 0x6b533b, flatShading: true });
+    const sbMat = new THREE.MeshLambertMaterial({ color: 0xc9b486, flatShading: true });
+    [[34, 42], [-44, -68], [52, -32], [-66, 48]].forEach(([wx, wz]) => {
+      const wy = getTerrainHeight(wx, wz);
+      const wt = new THREE.Group();
+      [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]].forEach(([px, pz]) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 6.2, 0.32), wtMat);
+        leg.position.set(px, 3.1, pz);
+        wt.add(leg);
+      });
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.35, 4.2), wtMat);
+      deck.position.y = 4.2;
+      const topRoof = new THREE.Mesh(new THREE.ConeGeometry(3.5, 1.8, 4), new THREE.MeshLambertMaterial({ color: 0x3b6c94 }));
+      topRoof.position.y = 7.1; topRoof.rotation.y = Math.PI / 4;
+      wt.add(deck, topRoof);
+      wt.position.set(wx, wy - 0.2, wz);
+      this.group.add(wt);
+      this._addBoxCollider(wx - 1.8, wx + 1.8, wy, wy + 4.4, wz - 1.8, wz + 1.8);
+
+      // Adjacent sandbag cover bunker
+      const sb = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 0.85), sbMat);
+      sb.position.set(wx + 4.2, getTerrainHeight(wx + 4.2, wz) + 0.5, wz);
+      this.group.add(sb);
+      this._addBoxCollider(wx + 2.5, wx + 5.9, wy - 0.5, wy + 1.25, wz - 0.5, wz + 0.5);
+    });
+
+    // 1d. Distant Volcanic Archipelago Islands on the ocean horizon for AAA depth
+    const farMat = new THREE.MeshLambertMaterial({ color: 0x456b6e, flatShading: true });
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.35;
+      const dist = 420 + (i % 2) * 55;
+      const h = 36 + (i % 3) * 18;
+      const r = 48 + (i % 2) * 26;
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), farMat);
+      m.position.set(Math.cos(ang) * dist, h * 0.4 - 2, Math.sin(ang) * dist);
+      this.group.add(m);
+    }
 
     // 2. CLOCK TOWER Landmark (-80, -42)
     const cty = getTerrainHeight(-80, -42);
