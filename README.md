@@ -1,11 +1,14 @@
-# FIREZONE BR — 3D Battle Royale Online
+# ALBAB FIRE — 3D Battle Royale Online
 
-Game 3D Low-Poly Third-Person Battle Royale bergaya Free Fire yang bisa dimainkan bareng teman langsung dari browser (PC & HP).
+Game 3D Battle Royale online multiplayer bergaya Free Fire dengan opening sinematik **ALBAB FIRE**, tekstur 3D, pulau tropis **Pulau ALBAB**, pesawat & terjun parasut, 8 senjata, Granat, Supply Airdrop, Kendaraan Buggy, Gloo Wall, dan Mode Squad!
 
-## Fitur Utama
-- **Mabar Online (Room Code & Link Invite)**: Buat room, bagikan kode room atau link `?room=XXXX` ke teman untuk main bareng dari PC maupun HP.
-- **Terjun Parasut dari Pesawat**: Semua pemain dan Bot AI memulai match di dalam pesawat kargo yang melintasi pulau, tekan **Spasi / F** untuk terjun bebas (skydive) dan buka parasut menuju lokasi loot favorit.
-- **Pulau 3D Low-Poly (Bermuda-style)**: Dilengkapi POI (Peak, Clock Tower, Factory, Pochinok, Mill, Rim Nam, Bima Sakti, Katulistiwa), rumah/cover, peti, batu, pepohonan, dan minimap real-time.
-- **Senjata & Item Khas Battle Royale**: M4A1 (AR), MP40 (SMG), M1887 (Shotgun), AWM (Sniper + Scope 4x), USP, Medkit, Vest Lv.1–3, dan **Gloo Wall** pelindung instan.
-- **Safe Zone Menyusut**: Dinding zona biru 3D yang terus mengecil dalam 5 fase hingga tersisa 1 pemenang (**BOOYAH!**).
-- **Bot AI & Kontrol HP**: Bisa tambah Bot AI pengisi room (atau main Solo vs Bot secara instan) serta dilengkapi kontrol sentuh (joystick virtual, geser kamera, tombol tembak).
+## Main Online
+https://mbangyie.github.io/firezone-br/
+
+## Fitur Utama v2.0
+- **Opening Sinematik ALBAB FIRE**: Animasi crest logo, partikel bara api, progress bar, dan musik tema pembuka.
+- **Tampilan Lobby Mobile-First (360° Hero)**: Karakter 3D berdiri di podium holografik ALBAB, bisa diputar 360° dengan geser layar, lengkap dengan 6 karakter/skin dan sistem Rank & Career (`BRONZE` hingga `HEROIC ALBAB`).
+- **Mabar Online + Chat Room + Mode Squad**: Buat room, bagikan link WA (`?room=XXXX`), ngobrol di Chat Room, dan pilih **SOLO (Semua Lawan)** atau **SQUAD (1 Tim vs Bot)**.
+- **Pulau ALBAB 3D Bertekstur**: Sky dome tropis + matahari, lautan berkilau, landmark Clock Tower, Factory, ALBAB Peak Helipad, pohon palem & pinus.
+- **8 Senjata + Granat + Airdrop + Buggy**: `M4A1`, `AK-47`, `SCAR-L`, `GROZA ★` (eksklusif Airdrop), `MP40`, `M1887`, `AWM` (Scope 4x), `USP`, Frag Grenade, Gloo Wall, Medkit, Death Loot Box, dan 4 Buggy yang bisa dikendarai!
+- **Kompas, Peta Besar (`M`), Indikator Arah Tembakan, & Kill Streak**: `FIRST BLOOD!`, `DOUBLE KILL!`, `TRIPLE KILL!`, `ALBAB RAMPAGE!`, hingga **ALBAB BOOYAH!**.

@@ -1,4 +1,4 @@
-// FIREZONE BR — Online Multiplayer Transport (MQTT over WSS with Multi-Broker Failover)
+// ALBAB FIRE — Online Multiplayer Transport (MQTT over WSS with Multi-Broker Failover & Room Chat)
 
 const BROKERS = [
   "wss://broker.emqx.io:8084/mqtt",
@@ -7,7 +7,7 @@ const BROKERS = [
 
 export function generateRoomCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "FZ";
+  let code = "ALB";
   for (let i = 0; i < 3; i++) {
     code += chars[Math.floor(Math.random() * chars.length)];
   }
@@ -32,12 +32,8 @@ export class NetworkManager {
     this._connectTimeout = null;
   }
 
-  get topicH2C() {
-    return `fzbr26/${this.roomCode}/h2c`;
-  }
-  get topicC2H() {
-    return `fzbr26/${this.roomCode}/c2h`;
-  }
+  get topicH2C() { return `albabfire26/${this.roomCode}/h2c`; }
+  get topicC2H() { return `albabfire26/${this.roomCode}/c2h`; }
 
   connect(roomCode, isHost, playerInfo) {
     this.disconnect();
@@ -54,9 +50,9 @@ export class NetworkManager {
       return;
     }
     const url = BROKERS[this.brokerIdx % BROKERS.length];
-    this.onStatus("connecting", `Menghubungkan ke server (${this.brokerIdx + 1}/${BROKERS.length})...`);
+    this.onStatus("connecting", `Menghubungkan server ALBAB (${this.brokerIdx + 1}/${BROKERS.length})...`);
 
-    const clientId = `fzbr_${this.playerId}_${Math.floor(Math.random() * 9999)}`;
+    const clientId = `albab_${this.playerId}_${Math.floor(Math.random() * 9999)}`;
     const client = window.mqtt.connect(url, {
       clientId,
       clean: true,
@@ -74,7 +70,7 @@ export class NetworkManager {
         if (this.brokerIdx < BROKERS.length * 2) {
           this._tryConnect();
         } else {
-          this.onStatus("error", "Gagal konek ke server online. Coba lagi atau main Solo vs Bot.");
+          this.onStatus("error", "Gagal konek server online. Coba lagi atau main Solo.");
         }
       }
     }, 6500);
@@ -90,7 +86,7 @@ export class NetworkManager {
           this.onStatus("error", "Gagal subscribe room: " + err.message);
           return;
         }
-        this.onStatus("connected", this.isHost ? "Online • Room siap menerima teman!" : "Terhubung • Menggabung ke Host...");
+        this.onStatus("connected", this.isHost ? "Online • Room ALBAB siap menerima teman!" : "Terhubung • Menggabung ke Host...");
         if (!this.isHost) {
           this._sendJoin();
           clearInterval(this._joinRetryTimer);
@@ -104,15 +100,10 @@ export class NetworkManager {
         const msg = JSON.parse(payload.toString());
         if (msg.sender === this.playerId) return;
         this.onMessage(msg);
-      } catch (_e) {
-        // Ignore malformed packets
-      }
+      } catch (_e) {}
     });
 
-    client.on("error", () => {
-      // Handled by timeout failover
-    });
-
+    client.on("error", () => {});
     client.on("offline", () => {
       if (this.client === client) {
         this.onStatus("connecting", "Koneksi terputus, menyambung ulang...");
@@ -135,14 +126,12 @@ export class NetworkManager {
     this._joinRetryTimer = null;
   }
 
-  // Host broadcasts to all clients
   broadcast(msg) {
     if (!this.connected || !this.client || !this.isHost) return;
     msg.sender = this.playerId;
     this.client.publish(this.topicH2C, JSON.stringify(msg), { qos: 0 });
   }
 
-  // Client sends to Host
   sendToHost(msg) {
     if (!this.connected || !this.client || this.isHost) return;
     msg.sender = this.playerId;
@@ -154,13 +143,9 @@ export class NetworkManager {
     this.stopJoinRetry();
     if (this.client) {
       if (this.connected && !this.isHost) {
-        try {
-          this.sendToHost({ t: "leave", id: this.playerId });
-        } catch (_e) {}
+        try { this.sendToHost({ t: "leave", id: this.playerId }); } catch (_e) {}
       }
-      try {
-        this.client.end(true);
-      } catch (_e) {}
+      try { this.client.end(true); } catch (_e) {}
       this.client = null;
     }
     this.connected = false;

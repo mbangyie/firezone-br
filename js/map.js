@@ -1,14 +1,14 @@
-// FIREZONE BR — Ultra-Fast Deterministic 3D Low-Poly Tropical Island Map (InstancedMesh Batched)
+// ALBAB FIRE — Upgraded 3D Textured ALBAB ISLAND (Sky Dome, Landmarks, Palm & Pine Trees, InstancedMesh)
 import * as THREE from "../vendor/three.module.js";
 import { MAP_RADIUS, POIS, createRNG } from "./config.js";
+import { getTextures } from "./textures.js";
 
-// Continuous smooth terrain height function (deterministic, identical on all clients)
 export function getTerrainHeight(x, z) {
   const dist = Math.hypot(x, z);
   const edgeT = Math.max(0, Math.min(1, (dist - (MAP_RADIUS - 42)) / 48));
   const islandMask = 1 - edgeT * edgeT * (3 - 2 * edgeT);
 
-  const peak = Math.exp(-(x * x + z * z) / (75 * 75)) * 13.5;
+  const peak = Math.exp(-(x * x + z * z) / (76 * 76)) * 13.8;
   const hills =
     Math.sin(x * 0.024) * Math.cos(z * 0.022) * 4.2 +
     Math.sin(x * 0.055 + 1.3) * Math.sin(z * 0.048 + 0.7) * 1.9 +
@@ -22,27 +22,30 @@ export class IslandMap {
   constructor(scene, seed = 202612) {
     this.scene = scene;
     this.seed = seed;
+    this.tex = getTextures();
     this.group = new THREE.Group();
     this.scene.add(this.group);
 
     this.colliders = [];
     this.lootSpawns = [];
+    this.vehicleSpawns = [];
     this.buildingsForMinimap = [];
     this.glooWalls = new Map();
 
-    // InstancedMesh transform collectors -> reduces ~850 draw calls to ~12 draw calls!
     this._wallInsts = [];
     this._floorInsts = [];
     this._roofInsts = [];
     this._containerInsts = [];
     this._crateInsts = [];
     this._rockInsts = [];
-    this._treeInsts = [];
+    this._pineInsts = [];
+    this._palmInsts = [];
     this._cloudInsts = [];
 
     this._buildSkyAndLights();
     this._buildOcean();
     this._buildTerrain();
+    this._buildIconicLandmarks();
     this._generatePropsAndPOIs();
     this._flushInstancedMeshes();
     this._buildSafeZoneVisual();
@@ -55,47 +58,80 @@ export class IslandMap {
     if (this.lightsGroup) this.scene.remove(this.lightsGroup);
   }
 
+  update(dt) {
+    // Shimmering animated ocean water
+    if (this.tex.waterTex) {
+      this.tex.waterTex.offset.x = (this.tex.waterTex.offset.x + dt * 0.035) % 1;
+      this.tex.waterTex.offset.y = (this.tex.waterTex.offset.y + dt * 0.02) % 1;
+    }
+  }
+
   _buildSkyAndLights() {
     this.lightsGroup = new THREE.Group();
     this.scene.add(this.lightsGroup);
 
-    this.scene.background = new THREE.Color(0x6ec3f4);
-    this.scene.fog = new THREE.FogExp2(0x88cef5, 0.0021);
+    this.scene.background = new THREE.Color(0x52b0ef);
+    this.scene.fog = new THREE.FogExp2(0x9bd7f8, 0.00175);
 
-    const hemi = new THREE.HemisphereLight(0xd9f4ff, 0x5c7a45, 1.0);
-    this.lightsGroup.add(hemi);
+    // Rich Gradient Sky Dome
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(560, 20, 14),
+      new THREE.MeshBasicMaterial({ map: this.tex.skyTex, side: THREE.BackSide, fog: false })
+    );
+    this.group.add(sky);
 
-    const sun = new THREE.DirectionalLight(0xfff4d6, 1.35);
-    sun.position.set(110, 165, 85);
-    this.lightsGroup.add(sun);
+    // Glowing Tropical Sun + Halo
+    const sunGroup = new THREE.Group();
+    sunGroup.position.set(220, 250, 160);
+    sunGroup.add(new THREE.Mesh(
+      new THREE.SphereGeometry(18, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfff8d6, fog: false })
+    ));
+    sunGroup.add(new THREE.Mesh(
+      new THREE.SphereGeometry(32, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.25, fog: false })
+    ));
+    this.group.add(sunGroup);
 
-    const fill = new THREE.DirectionalLight(0x90d5ff, 0.35);
-    fill.position.set(-90, 60, -80);
-    this.lightsGroup.add(fill);
+    const hemi = new THREE.HemisphereLight(0xe4f7ff, 0x55753d, 1.05);
+    const sun = new THREE.DirectionalLight(0xfff1cc, 1.45);
+    sun.position.set(120, 175, 95);
+    const fill = new THREE.DirectionalLight(0x88d4ff, 0.42);
+    fill.position.set(-100, 60, -90);
+    this.lightsGroup.add(hemi, sun, fill);
   }
 
   _buildOcean() {
-    const oceanGeo = new THREE.PlaneGeometry(1600, 1600);
+    const oceanGeo = new THREE.PlaneGeometry(1700, 1700);
     oceanGeo.rotateX(-Math.PI / 2);
-    const oceanMat = new THREE.MeshLambertMaterial({ color: 0x168aad });
+    const oceanMat = new THREE.MeshLambertMaterial({ map: this.tex.waterTex });
     const ocean = new THREE.Mesh(oceanGeo, oceanMat);
     ocean.position.y = 0.0;
     this.group.add(ocean);
+
+    // Subtle coastal surf foam ring around island
+    const foam = new THREE.Mesh(
+      new THREE.RingGeometry(MAP_RADIUS - 34, MAP_RADIUS - 24, 56),
+      new THREE.MeshBasicMaterial({ color: 0xdff8ff, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+    );
+    foam.rotation.x = -Math.PI / 2;
+    foam.position.y = 0.08;
+    this.group.add(foam);
   }
 
   _buildTerrain() {
     const size = MAP_RADIUS * 2.2;
-    const segs = 64;
+    const segs = 68;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
 
     const pos = geo.attributes.position;
     const colors = [];
-    const cSand = new THREE.Color(0xe6cf95);
-    const cGrass = new THREE.Color(0x5ea343);
-    const cHighGrass = new THREE.Color(0x4b8935);
-    const cRock = new THREE.Color(0x7c8279);
-    const cRoad = new THREE.Color(0x9b8b72);
+    const cSand = new THREE.Color(0xf0d89e);
+    const cGrass = new THREE.Color(0x5fa844);
+    const cHighGrass = new THREE.Color(0x468834);
+    const cRock = new THREE.Color(0x7c847d);
+    const cRoad = new THREE.Color(0xa69478);
 
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -104,14 +140,14 @@ export class IslandMap {
       pos.setY(i, y);
 
       let col = cGrass.clone();
-      if (y < 1.35) col.copy(cSand);
-      else if (y > 12.5) col.copy(cRock).lerp(cHighGrass, 0.45);
-      else if (y > 7.5) col.lerp(cHighGrass, (y - 7.5) / 6);
+      if (y < 1.55) col.copy(cSand);
+      else if (y > 12.5) col.copy(cRock).lerp(cHighGrass, 0.4);
+      else if (y > 7.4) col.lerp(cHighGrass, (y - 7.4) / 6);
 
       const onRoad =
-        (Math.abs(x - Math.sin(z * 0.02) * 18) < 4.5 && Math.abs(z) < MAP_RADIUS - 35) ||
-        (Math.abs(z - Math.cos(x * 0.02) * 16) < 4.5 && Math.abs(x) < MAP_RADIUS - 35);
-      if (onRoad && y > 1.5) col.lerp(cRoad, 0.72);
+        (Math.abs(x - Math.sin(z * 0.02) * 18) < 5.0 && Math.abs(z) < MAP_RADIUS - 36) ||
+        (Math.abs(z - Math.cos(x * 0.02) * 16) < 5.0 && Math.abs(x) < MAP_RADIUS - 36);
+      if (onRoad && y > 1.5) col.lerp(cRoad, 0.78);
 
       colors.push(col.r, col.g, col.b);
     }
@@ -119,7 +155,11 @@ export class IslandMap {
     geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     geo.computeVertexNormals();
 
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const mat = new THREE.MeshLambertMaterial({
+      map: this.tex.groundTex,
+      vertexColors: true,
+      flatShading: true,
+    });
     this.group.add(new THREE.Mesh(geo, mat));
   }
 
@@ -127,21 +167,88 @@ export class IslandMap {
     this.colliders.push({ minX, maxX, minY, maxY, minZ, maxZ, ...meta });
   }
 
+  _buildIconicLandmarks() {
+    // 1. ALBAB PEAK Helipad & Tactical Radar Landmark (center summit)
+    const py = getTerrainHeight(0, 0);
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(7.2, 7.8, 0.6, 20),
+      new THREE.MeshLambertMaterial({ map: this.tex.padTex })
+    );
+    pad.position.set(0, py + 0.1, 0);
+    this.group.add(pad);
+    this.lootSpawns.push({ x: 0, y: py + 0.7, z: 0 });
+    this.lootSpawns.push({ x: 4, y: py + 0.7, z: -3 });
+
+    // 2. CLOCK TOWER Landmark (-80, -42)
+    const cty = getTerrainHeight(-80, -42);
+    const towerBase = new THREE.Mesh(
+      new THREE.BoxGeometry(6.5, 16, 6.5),
+      new THREE.MeshLambertMaterial({ map: this.tex.wallTex, color: 0xe6d3b8 })
+    );
+    towerBase.position.set(-80, cty + 7.5, -42);
+    this.group.add(towerBase);
+    this._addBoxCollider(-83.3, -76.7, cty - 1, cty + 16, -45.3, -38.7);
+
+    const spire = new THREE.Mesh(
+      new THREE.ConeGeometry(5.2, 6.5, 4),
+      new THREE.MeshLambertMaterial({ map: this.tex.roofTex, color: 0xa6382b })
+    );
+    spire.position.set(-80, cty + 18.6, -42);
+    spire.rotation.y = Math.PI / 4;
+    this.group.add(spire);
+
+    // 4 Glowing Clock Faces
+    const faceMat = new THREE.MeshBasicMaterial({ map: this.tex.clockTex });
+    [[0, 0, 3.32, 0], [0, 0, -3.32, Math.PI], [3.32, 0, 0, Math.PI / 2], [-3.32, 0, 0, -Math.PI / 2]].forEach(([ox, _oy, oz, ry]) => {
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), faceMat);
+      f.position.set(-80 + ox, cty + 12.6, -42 + oz);
+      f.rotation.y = ry;
+      this.group.add(f);
+    });
+    this.buildingsForMinimap.push({ x: -80, z: -42, w: 7, d: 7 });
+
+    // 3. FACTORY Smokestacks Landmark (88, 48)
+    const fy = getTerrainHeight(88, 48);
+    const stackMat = new THREE.MeshLambertMaterial({ color: 0xb8bec7, flatShading: true });
+    const redBand = new THREE.MeshLambertMaterial({ color: 0xd93829 });
+    [[82, 44], [94, 52]].forEach(([sx, sz]) => {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.0, 17, 10), stackMat);
+      st.position.set(sx, fy + 8, sz);
+      this.group.add(st);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.58, 1.65, 2.2, 10), redBand);
+      band.position.set(sx, fy + 13.5, sz);
+      this.group.add(band);
+      this._addBoxCollider(sx - 2, sx + 2, fy - 1, fy + 16, sz - 2, sz + 2);
+    });
+
+    // 4. Vehicle spawn spots along cross-island roads
+    const roadSpots = [
+      { x: 12, z: -66, yaw: 0.2 },
+      { x: -16, z: 72, yaw: 2.8 },
+      { x: 64, z: -8, yaw: -1.4 },
+      { x: -74, z: 14, yaw: 1.5 },
+    ];
+    for (const sp of roadSpots) {
+      this.vehicleSpawns.push({
+        x: sp.x,
+        y: getTerrainHeight(sp.x, sp.z),
+        z: sp.z,
+        yaw: sp.yaw,
+      });
+    }
+  }
+
   _queueHouse(x, z, w, d, h, wallColor, roofColor, doorSide = 0) {
     const baseY = getTerrainHeight(x, z) - 0.8;
     const t = 0.45;
-    const doorW = 2.6;
+    const doorW = 2.7;
     const floorTop = baseY + 1.2;
 
     this._floorInsts.push({ x, y: baseY + 0.6, z, sx: w, sy: 1.2, sz: d });
 
     const addWall = (cx, cy, cz, sx, sy, sz) => {
       this._wallInsts.push({ x: cx, y: cy, z: cz, sx, sy, sz, color: wallColor });
-      this._addBoxCollider(
-        cx - sx / 2, cx + sx / 2,
-        cy - sy / 2, cy + sy / 2,
-        cz - sz / 2, cz + sz / 2
-      );
+      this._addBoxCollider(cx - sx / 2, cx + sx / 2, cy - sy / 2, cy + sy / 2, cz - sz / 2, cz + sz / 2);
     };
 
     const wallMidY = floorTop + h / 2;
@@ -170,14 +277,8 @@ export class IslandMap {
     buildWallWithDoor(false, 1, doorSide === 2);
     buildWallWithDoor(false, -1, doorSide === 3);
 
-    const roofRad = Math.hypot(w, d) * 0.55;
-    this._roofInsts.push({ x, y: floorTop + h + 1.35, z, r: roofRad, color: roofColor });
-
-    this._addBoxCollider(
-      x - w / 2, x + w / 2,
-      floorTop + h - 0.2, floorTop + h + 0.5,
-      z - d / 2, z + d / 2
-    );
+    this._roofInsts.push({ x, y: floorTop + h + 1.35, z, r: Math.hypot(w, d) * 0.55, color: roofColor });
+    this._addBoxCollider(x - w / 2, x + w / 2, floorTop + h - 0.2, floorTop + h + 0.5, z - d / 2, z + d / 2);
 
     this.buildingsForMinimap.push({ x, z, w, d });
     this.lootSpawns.push({ x: x + w * 0.18, y: floorTop + 0.4, z: z + d * 0.12 });
@@ -186,36 +287,34 @@ export class IslandMap {
 
   _generatePropsAndPOIs() {
     const rng = createRNG(this.seed);
-    const wallColors = [0xe8dcc8, 0xd9c5a3, 0xcfd6de, 0xe5cbb8, 0xc8d8cc];
-    const roofColors = [0xb84333, 0x9e3b2b, 0x3b6387, 0x5c6670, 0xc46b29];
-    const containerColors = [0xc93b2b, 0x1e6091, 0x2d6a4f, 0xd9822b];
+    const wallColors = [0xf2e6d5, 0xe3cfb1, 0xd8e0e8, 0xedd5c5, 0xd2e2d6];
+    const roofColors = [0xc44536, 0xa83e2d, 0x3b6c94, 0x5c6670, 0xd1742c];
+    const containerColors = [0xd63c2d, 0x1e6091, 0x2d6a4f, 0xe0862b];
 
     // Clouds
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 22; i++) {
       const ang = rng() * Math.PI * 2;
-      const rad = 35 + rng() * 250;
-      const s = 10 + rng() * 10;
+      const rad = 35 + rng() * 265;
+      const s = 10 + rng() * 11;
       this._cloudInsts.push({
-        x: Math.cos(ang) * rad,
-        y: 120 + rng() * 32,
-        z: Math.sin(ang) * rad,
-        sx: s * 1.9, sy: s * 0.55, sz: s * 1.2,
+        x: Math.cos(ang) * rad, y: 122 + rng() * 34, z: Math.sin(ang) * rad,
+        sx: s * 2.0, sy: s * 0.5, sz: s * 1.25,
       });
     }
 
-    // POIs: houses, containers, crates
+    // POIs
     for (const poi of POIS) {
-      const count = poi.name === "PEAK" || poi.name === "FACTORY" ? 4 : 3;
+      const count = poi.name === "ALBAB PEAK" || poi.name === "FACTORY" ? 4 : 3;
       for (let i = 0; i < count; i++) {
-        const ang = (i / count) * Math.PI * 2 + rng() * 0.5;
-        const dist = 10 + rng() * 14;
+        const ang = (i / count) * Math.PI * 2 + rng() * 0.45;
+        const dist = 13 + rng() * 14;
         const bx = poi.x + Math.cos(ang) * dist;
         const bz = poi.z + Math.sin(ang) * dist;
         if (Math.hypot(bx, bz) > MAP_RADIUS - 36) continue;
 
         const w = 8 + Math.floor(rng() * 4);
         const d = 7 + Math.floor(rng() * 4);
-        const h = 4.2 + rng() * 0.8;
+        const h = 4.3 + rng() * 0.8;
         this._queueHouse(
           bx, bz, w, d, h,
           wallColors[Math.floor(rng() * wallColors.length)],
@@ -226,7 +325,7 @@ export class IslandMap {
 
       for (let c = 0; c < 2; c++) {
         const ang = rng() * Math.PI * 2;
-        const dist = 16 + rng() * 15;
+        const dist = 18 + rng() * 15;
         const cx = poi.x + Math.cos(ang) * dist;
         const cz = poi.z + Math.sin(ang) * dist;
         if (Math.hypot(cx, cz) > MAP_RADIUS - 34) continue;
@@ -245,10 +344,10 @@ export class IslandMap {
       }
 
       for (let k = 0; k < 3; k++) {
-        const cx = poi.x + (rng() - 0.5) * 32;
-        const cz = poi.z + (rng() - 0.5) * 32;
+        const cx = poi.x + (rng() - 0.5) * 34;
+        const cz = poi.z + (rng() - 0.5) * 34;
         if (Math.hypot(cx, cz) > MAP_RADIUS - 34) continue;
-        const s = 1.5 + rng() * 0.6;
+        const s = 1.55 + rng() * 0.55;
         const baseY = getTerrainHeight(cx, cz);
         this._crateInsts.push({ x: cx, y: baseY + s / 2 - 0.1, z: cz, s });
         this._addBoxCollider(cx - s / 2, cx + s / 2, baseY - 0.2, baseY + s - 0.1, cz - s / 2, cz + s / 2);
@@ -267,25 +366,24 @@ export class IslandMap {
       const s = 1.6 + rng() * 2.3;
       this._rockInsts.push({
         x: rx, y: ry + s * 0.45, z: rz,
-        sx: s * 1.2, sy: s * 0.85, sz: s * 1.05,
-        rotY: rng() * Math.PI * 2,
+        sx: s * 1.2, sy: s * 0.85, sz: s * 1.05, rotY: rng() * Math.PI * 2,
       });
       const hr = s * 0.88;
       this._addBoxCollider(rx - hr, rx + hr, ry - 0.4, ry + s * 1.1, rz - hr, rz + hr);
     }
 
-    // Low-poly Trees
-    for (let i = 0; i < 120; i++) {
+    // Pine Trees (inland hills) & Tropical Palm Trees (near beaches!)
+    for (let i = 0; i < 130; i++) {
       const ang = rng() * Math.PI * 2;
-      const rad = 16 + Math.sqrt(rng()) * (MAP_RADIUS - 36);
+      const rad = 16 + Math.sqrt(rng()) * (MAP_RADIUS - 34);
       const tx = Math.cos(ang) * rad;
       const tz = Math.sin(ang) * rad;
       const ty = getTerrainHeight(tx, tz);
-      if (ty < 1.4) continue;
+      if (ty < 0.7) continue;
 
       let blocked = false;
       for (const b of this.buildingsForMinimap) {
-        if (Math.abs(tx - b.x) < b.w * 0.72 + 2.5 && Math.abs(tz - b.z) < b.d * 0.72 + 2.5) {
+        if (Math.abs(tx - b.x) < b.w * 0.75 + 2.8 && Math.abs(tz - b.z) < b.d * 0.75 + 2.8) {
           blocked = true;
           break;
         }
@@ -293,13 +391,17 @@ export class IslandMap {
       if (blocked) continue;
 
       const scale = 0.85 + rng() * 0.65;
-      this._treeInsts.push({ x: tx, y: ty - 0.15, z: tz, scale });
-      const tr = 0.55 * scale;
-      this._addBoxCollider(tx - tr, tx + tr, ty, ty + 3.4 * scale, tz - tr, tz + tr);
+      if (ty < 3.6 || rad > MAP_RADIUS - 78) {
+        this._palmInsts.push({ x: tx, y: ty - 0.15, z: tz, scale, rotY: rng() * Math.PI * 2 });
+      } else {
+        this._pineInsts.push({ x: tx, y: ty - 0.15, z: tz, scale });
+      }
+      const tr = 0.52 * scale;
+      this._addBoxCollider(tx - tr, tx + tr, ty, ty + 3.6 * scale, tz - tr, tz + tr);
     }
 
     // Open-field loot spawns
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 40; i++) {
       const ang = rng() * Math.PI * 2;
       const rad = 14 + rng() * (MAP_RADIUS - 55);
       const lx = Math.cos(ang) * rad;
@@ -313,11 +415,10 @@ export class IslandMap {
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
 
-    // 1. House Floors
     if (this._floorInsts.length > 0) {
       const im = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshLambertMaterial({ color: 0x6f7378 }),
+        new THREE.MeshLambertMaterial({ color: 0x6b7078 }),
         this._floorInsts.length
       );
       this._floorInsts.forEach((f, i) => {
@@ -330,11 +431,10 @@ export class IslandMap {
       this.group.add(im);
     }
 
-    // 2. House Walls (colored per instance)
     if (this._wallInsts.length > 0) {
       const im = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
+        new THREE.MeshLambertMaterial({ map: this.tex.wallTex, color: 0xffffff }),
         this._wallInsts.length
       );
       this._wallInsts.forEach((w, i) => {
@@ -348,11 +448,10 @@ export class IslandMap {
       this.group.add(im);
     }
 
-    // 3. House Roofs
     if (this._roofInsts.length > 0) {
       const im = new THREE.InstancedMesh(
         new THREE.ConeGeometry(1, 2.8, 4),
-        new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
+        new THREE.MeshLambertMaterial({ map: this.tex.roofTex, color: 0xffffff, flatShading: true }),
         this._roofInsts.length
       );
       this._roofInsts.forEach((r, i) => {
@@ -366,11 +465,10 @@ export class IslandMap {
       this.group.add(im);
     }
 
-    // 4. Shipping Containers
     if (this._containerInsts.length > 0) {
       const im = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
+        new THREE.MeshLambertMaterial({ map: this.tex.containerTex, color: 0xffffff }),
         this._containerInsts.length
       );
       this._containerInsts.forEach((c, i) => {
@@ -384,11 +482,10 @@ export class IslandMap {
       this.group.add(im);
     }
 
-    // 5. Wooden Crates
     if (this._crateInsts.length > 0) {
       const im = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshLambertMaterial({ color: 0xb38246, flatShading: true }),
+        new THREE.MeshLambertMaterial({ map: this.tex.crateTex }),
         this._crateInsts.length
       );
       this._crateInsts.forEach((c, i) => {
@@ -401,11 +498,10 @@ export class IslandMap {
       this.group.add(im);
     }
 
-    // 6. Rocks
     if (this._rockInsts.length > 0) {
       const im = new THREE.InstancedMesh(
         new THREE.DodecahedronGeometry(1, 0),
-        new THREE.MeshLambertMaterial({ color: 0x767c80, flatShading: true }),
+        new THREE.MeshLambertMaterial({ color: 0x777e84, flatShading: true }),
         this._rockInsts.length
       );
       this._rockInsts.forEach((r, i) => {
@@ -418,48 +514,42 @@ export class IslandMap {
       this.group.add(im);
     }
 
-    // 7. Trees (Trunks + Lower Crown + Upper Crown = 3 draw calls for 120 trees!)
-    if (this._treeInsts.length > 0) {
-      const n = this._treeInsts.length;
-      const imTrunk = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.28, 0.42, 3.2, 6),
-        new THREE.MeshLambertMaterial({ color: 0x6b4a2b }),
-        n
-      );
-      const imLeaf1 = new THREE.InstancedMesh(
-        new THREE.ConeGeometry(2.3, 4.0, 6),
-        new THREE.MeshLambertMaterial({ color: 0x2f7a32, flatShading: true }),
-        n
-      );
-      const imLeaf2 = new THREE.InstancedMesh(
-        new THREE.ConeGeometry(1.7, 3.2, 6),
-        new THREE.MeshLambertMaterial({ color: 0x3b913b, flatShading: true }),
-        n
-      );
-      this._treeInsts.forEach((t, i) => {
+    // Pine trees (3 draw calls)
+    if (this._pineInsts.length > 0) {
+      const n = this._pineInsts.length;
+      const imT = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.44, 3.2, 6), new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), n);
+      const imL1 = new THREE.InstancedMesh(new THREE.ConeGeometry(2.3, 4.0, 6), new THREE.MeshLambertMaterial({ color: 0x2c7a32, flatShading: true }), n);
+      const imL2 = new THREE.InstancedMesh(new THREE.ConeGeometry(1.7, 3.2, 6), new THREE.MeshLambertMaterial({ color: 0x3b963b, flatShading: true }), n);
+      this._pineInsts.forEach((t, i) => {
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(t.scale, t.scale, t.scale);
-
-        dummy.position.set(t.x, t.y + 1.6 * t.scale, t.z);
-        dummy.updateMatrix();
-        imTrunk.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(t.x, t.y + 4.2 * t.scale, t.z);
-        dummy.updateMatrix();
-        imLeaf1.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(t.x, t.y + 6.0 * t.scale, t.z);
-        dummy.updateMatrix();
-        imLeaf2.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(t.x, t.y + 1.6 * t.scale, t.z); dummy.updateMatrix(); imT.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(t.x, t.y + 4.2 * t.scale, t.z); dummy.updateMatrix(); imL1.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(t.x, t.y + 6.0 * t.scale, t.z); dummy.updateMatrix(); imL2.setMatrixAt(i, dummy.matrix);
       });
-      this.group.add(imTrunk, imLeaf1, imLeaf2);
+      this.group.add(imT, imL1, imL2);
     }
 
-    // 8. Clouds
+    // Tropical Beach Palm Trees (2 draw calls: leaning trunk + star palm crown!)
+    if (this._palmInsts.length > 0) {
+      const n = this._palmInsts.length;
+      const imPT = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.36, 5.4, 6), new THREE.MeshLambertMaterial({ color: 0x87623d }), n);
+      const imPL = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 3.1, 1.35, 6), new THREE.MeshLambertMaterial({ color: 0x43a83c, flatShading: true }), n);
+      this._palmInsts.forEach((t, i) => {
+        dummy.scale.set(t.scale, t.scale, t.scale);
+        dummy.rotation.set(0.12, t.rotY, 0.08);
+        dummy.position.set(t.x, t.y + 2.6 * t.scale, t.z); dummy.updateMatrix(); imPT.setMatrixAt(i, dummy.matrix);
+        dummy.rotation.set(0, t.rotY, 0);
+        dummy.position.set(t.x + Math.sin(t.rotY) * 0.45 * t.scale, t.y + 5.3 * t.scale, t.z + Math.cos(t.rotY) * 0.45 * t.scale);
+        dummy.updateMatrix(); imPL.setMatrixAt(i, dummy.matrix);
+      });
+      this.group.add(imPT, imPL);
+    }
+
     if (this._cloudInsts.length > 0) {
       const im = new THREE.InstancedMesh(
         new THREE.DodecahedronGeometry(1, 0),
-        new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.82 }),
+        new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
         this._cloudInsts.length
       );
       this._cloudInsts.forEach((c, i) => {
@@ -474,9 +564,9 @@ export class IslandMap {
   }
 
   _buildSafeZoneVisual() {
-    const geo = new THREE.CylinderGeometry(1, 1, 180, 48, 1, true);
+    const geo = new THREE.CylinderGeometry(1, 1, 190, 48, 1, true);
     const mat = new THREE.MeshBasicMaterial({
-      color: 0x00a8ff,
+      color: 0x00b0ff,
       transparent: true,
       opacity: 0.28,
       side: THREE.DoubleSide,
@@ -498,22 +588,21 @@ export class IslandMap {
     if (this.glooWalls.has(id)) return;
     const gGroup = new THREE.Group();
     const mat = new THREE.MeshLambertMaterial({
-      color: 0x5ce8ff,
+      map: this.tex.glooTex,
       emissive: 0x0b4c66,
-      flatShading: true,
     });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.35, 0.55), mat);
-    body.position.y = 1.18;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.45, 0.55), mat);
+    body.position.y = 1.22;
     gGroup.add(body);
 
-    const wingGeo = new THREE.BoxGeometry(1.1, 2.1, 0.48);
+    const wingGeo = new THREE.BoxGeometry(1.15, 2.2, 0.48);
     const lw = new THREE.Mesh(wingGeo, mat);
-    lw.position.set(-2.1, 1.05, 0.35);
+    lw.position.set(-2.2, 1.1, 0.35);
     lw.rotation.y = 0.5;
     gGroup.add(lw);
 
     const rw = new THREE.Mesh(wingGeo, mat);
-    rw.position.set(2.1, 1.05, 0.35);
+    rw.position.set(2.2, 1.1, 0.35);
     rw.rotation.y = -0.5;
     gGroup.add(rw);
 
@@ -523,13 +612,13 @@ export class IslandMap {
 
     const c = Math.abs(Math.cos(yaw));
     const s = Math.abs(Math.sin(yaw));
-    const hx = 2.3 * c + 0.45 * s;
-    const hz = 2.3 * s + 0.45 * c;
+    const hx = 2.4 * c + 0.45 * s;
+    const hz = 2.4 * s + 0.45 * c;
     const collider = {
       minX: x - hx, maxX: x + hx,
-      minY: y - 0.2, maxY: y + 2.45,
+      minY: y - 0.2, maxY: y + 2.55,
       minZ: z - hz, maxZ: z + hz,
-      isGloo: true, glooId: id, hp: 300,
+      isGloo: true, glooId: id, hp: 320,
     };
     this.colliders.push(collider);
     this.glooWalls.set(id, { mesh: gGroup, collider });
@@ -567,10 +656,8 @@ export class IslandMap {
           pos.x += (dx / dist) * push;
           pos.z += (dz / dist) * push;
         } else {
-          const px1 = pos.x - b.minX;
-          const px2 = b.maxX - pos.x;
-          const pz1 = pos.z - b.minZ;
-          const pz2 = b.maxZ - pos.z;
+          const px1 = pos.x - b.minX, px2 = b.maxX - pos.x;
+          const pz1 = pos.z - b.minZ, pz2 = b.maxZ - pos.z;
           const m = Math.min(px1, px2, pz1, pz2);
           if (m === px1) pos.x = b.minX - radius;
           else if (m === px2) pos.x = b.maxX + radius;
@@ -624,29 +711,26 @@ export class IslandMap {
         break;
       }
     }
-
     return { distance: closest, collider: hitCollider };
   }
 
   _renderMinimapBase() {
-    const size = 160;
+    const size = 256;
     const c = document.createElement("canvas");
     c.width = size;
     c.height = size;
     const ctx = c.getContext("2d");
 
-    // Step by 2px for 4x faster minimap generation
     const img = ctx.createImageData(size, size);
     for (let py = 0; py < size; py += 2) {
       for (let px = 0; px < size; px += 2) {
         const wx = ((px / size) * 2 - 1) * MAP_RADIUS;
         const wz = ((py / size) * 2 - 1) * MAP_RADIUS;
         const y = getTerrainHeight(wx, wz);
-        let r = 78, g = 138, b = 62;
-        if (y <= 0.1) { r = 22; g = 115; b = 158; }
-        else if (y < 1.35) { r = 216; g = 193; b = 134; }
-        else if (y > 10.5) { r = 92; g = 116; b = 74; }
-
+        let r = 82, g = 148, b = 66;
+        if (y <= 0.1) { r = 18; g = 112; b = 158; }
+        else if (y < 1.55) { r = 230; g = 205; b = 146; }
+        else if (y > 10.5) { r = 98; g = 122; b = 80; }
         for (let dy = 0; dy < 2; dy++) {
           for (let dx = 0; dx < 2; dx++) {
             const idx = ((py + dy) * size + (px + dx)) * 4;
@@ -657,21 +741,24 @@ export class IslandMap {
     }
     ctx.putImageData(img, 0, 0);
 
-    ctx.fillStyle = "rgba(245, 232, 200, 0.85)";
+    ctx.fillStyle = "rgba(255, 240, 210, 0.9)";
     for (const b of this.buildingsForMinimap) {
       const mx = ((b.x / MAP_RADIUS) * 0.5 + 0.5) * size;
       const mz = ((b.z / MAP_RADIUS) * 0.5 + 0.5) * size;
-      const mw = Math.max(2, (b.w / (MAP_RADIUS * 2)) * size);
-      const md = Math.max(2, (b.d / (MAP_RADIUS * 2)) * size);
+      const mw = Math.max(2.5, (b.w / (MAP_RADIUS * 2)) * size);
+      const md = Math.max(2.5, (b.d / (MAP_RADIUS * 2)) * size);
       ctx.fillRect(mx - mw / 2, mz - md / 2, mw, md);
     }
 
-    ctx.font = "bold 7.5px sans-serif";
+    ctx.font = "bold 10px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "rgba(0,0,0,0.75)";
+    ctx.lineWidth = 2.5;
     for (const p of POIS) {
       const mx = ((p.x / MAP_RADIUS) * 0.5 + 0.5) * size;
       const mz = ((p.z / MAP_RADIUS) * 0.5 + 0.5) * size;
+      ctx.strokeText(p.name, mx, mz);
       ctx.fillText(p.name, mx, mz);
     }
     return c;
