@@ -1,4 +1,4 @@
-// ALBAB FIRE ZONE v4.0 — Complete Pro Configuration: 12 Weapons, 4 Weapon Skins, 6 Heroes, Missions, Settings, Ranks
+// ALBAB FIRE ZONE v5.0 — Complete Pro Configuration: Custom HUD, Multi-Tele Zoom, 4 Camera Views, Joystick Pro, Gyroscope, 12 Weapons, 6 Heroes
 
 export const GAME_TITLE = "ALBAB FIRE ZONE";
 export const MAP_RADIUS = 235;
@@ -11,19 +11,26 @@ export const DEFAULT_SETTINGS = {
   fpsLimit: 60,              // 30 | 60 | 0
   showFps: true,
   fov: 65,
+  cameraView: "tpp",         // 'tpp' | 'tpp_close' | 'fpp' | 'crosshair'
   autoFullscreen: false,
   lockLandscape: true,
   sensGeneral: 100,
   sensAds: 85,
   sensSniper: 65,
   aimAssist: "medium",       // 'off' | 'medium' | 'high'
+  gyroscope: "off",          // 'off' | 'ads' | 'always'
+  gyroSens: 100,
   invertY: false,
   autoLoot: true,
   leftFireMode: "always",    // 'always' | 'ads' | 'off'
+  joystickMode: "fixed",     // 'fixed' | 'floating'
+  joystickScale: 100,        // 70..150
+  joystickOpacity: 90,       // 25..100
+  joystickDeadzone: 12,      // 5..30 (%)
   touchScale: 100,
   touchOpacity: 88,
   autoSprint: true,
-  crosshairStyle: "classic",
+  crosshairStyle: "classic", // 'classic' | 'dot' | 'circle' | 'pro'
   crosshairColor: "#ffffff",
   haptics: true,
   volMaster: 85,
@@ -32,13 +39,40 @@ export const DEFAULT_SETTINGS = {
   footstepsAudio: true,
 };
 
+export const CAMERA_VIEWS = [
+  { id: "tpp", short: "TPP", label: "TPP Klasik (Full Karakter)" },
+  { id: "tpp_close", short: "BAHU", label: "TPP Bahu (Sinematik)" },
+  { id: "fpp", short: "FPP", label: "FPP (Orang Pertama)" },
+  { id: "crosshair", short: "CROSS", label: "Crosshair Only (Tanpa Karakter)" },
+];
+
+export const SCOPE_LEVELS = {
+  "1x": { id: "1x", label: "1.5x", name: "RED DOT", fov: 48, sensMult: 0.9, overlay: "reddot", sway: 0.0 },
+  "2x": { id: "2x", label: "2x", name: "2X HOLO", fov: 35, sensMult: 0.72, overlay: "2x", sway: 0.0005 },
+  "4x": { id: "4x", label: "4x", name: "4X TELE", fov: 22, sensMult: 0.48, overlay: "4x", sway: 0.0014 },
+  "8x": { id: "8x", label: "8x", name: "8X SNIPER", fov: 12, sensMult: 0.28, overlay: "8x", sway: 0.0024 },
+};
+export const SCOPE_ORDER = ["1x", "2x", "4x", "8x"];
+
+export const DEFAULT_HUD_LAYOUT = {
+  joy:       { x: 11, y: 78, scale: 100, opacity: 90, label: "Joystick" },
+  fireRight: { x: 91, y: 74, scale: 100, opacity: 92, label: "Tembak Kanan" },
+  fireLeft:  { x: 8,  y: 52, scale: 100, opacity: 88, label: "Tembak Kiri" },
+  ads:       { x: 91, y: 52, scale: 100, opacity: 88, label: "Tele / Bidik" },
+  zoomCycle: { x: 91, y: 36, scale: 100, opacity: 90, label: "Zoom 2x/4x/8x" },
+  jump:      { x: 80, y: 63, scale: 100, opacity: 88, label: "Lompat" },
+  crouch:    { x: 80, y: 79, scale: 100, opacity: 88, label: "Jongkok / Slide" },
+  reload:    { x: 80, y: 47, scale: 100, opacity: 88, label: "Reload" },
+  freelook:  { x: 82, y: 30, scale: 100, opacity: 85, label: "360° Mata" },
+};
+
 export const OPENING_TIPS = [
-  "Tips: Coba mode TRAINING GROUND untuk latihan 12 senjata & atur sensitivitas!",
-  "Tips: Aktifkan Skill Karakter [V] di momen kritis untuk membalikkan keadaan!",
+  "Tips: Gunakan tombol Custom HUD (🎛️) untuk geser posisi Joystick & semua tombol sesuka hati!",
+  "Tips: Tekan tombol 👁️ di HUD untuk ganti tampilan TPP, FPP, atau Crosshair Only!",
+  "Tips: Saat berlari cepat lalu tekan Jongkok, karakter akan melakukan Tactical Slide!",
+  "Tips: Saat membidik (🎯), tekan tombol 2x / 4x / 8x untuk Tele Zoom & jarak rangefinder!",
   "Tips: Pegang KATANA ALBAB [Slot 3] untuk lari 15% lebih cepat saat rotasi zona!",
-  "Tips: Lempar Smoke Grenade untuk menutup pandangan sniper saat healing!",
-  "Tips: Cari Airdrop berasap merah untuk mendapatkan GROZA ★ & AWM ★!",
-  "Tips: Selesaikan Misi Harian untuk kumpulkan Koin & buka Skin Senjata di Armory!",
+  "Tips: Tahan ikon 👁️ Mata (360° Free-Look) saat berlari untuk memantau musuh di belakang!",
 ];
 
 export const WEAPON_SKINS = [

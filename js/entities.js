@@ -27,7 +27,7 @@ function makeNameSprite(text, isBot = false, isTeammate = false) {
 }
 
 // Build detailed multi-part 3D weapon model matching weapon shape + Weapon Skin finish
-function buildWeaponMesh(weaponId, skinId = "default") {
+export function buildWeaponMesh(weaponId, skinId = "default") {
   const w = WEAPONS[weaponId] || WEAPONS.M4A1;
   const wSkin = WEAPON_SKINS.find((s) => s.id === skinId) || WEAPON_SKINS[0];
   const g = new THREE.Group();
@@ -424,7 +424,7 @@ export function createCharacterRig(skinId = 0, name = "", showLabel = false, isB
       }
     },
 
-    updateAnim(dt, speed, state, crouch = false, armor = 0, pitch = 0, airborneJump = false) {
+    updateAnim(dt, speed, state, crouch = false, armor = 0, pitch = 0, airborneJump = false, extras = null) {
       vest.visible = armor > 0;
       if (this.flashTimer > 0) { this.flashTimer -= dt; if (this.flashTimer <= 0) muzzleFlash.visible = false; }
       if (this.recoilAnim > 0) this.recoilAnim = Math.max(0, this.recoilAnim - dt * 8.5);
@@ -506,42 +506,75 @@ export function createCharacterRig(skinId = 0, name = "", showLabel = false, isB
         return;
       }
 
-      // Ground Combat: Natural Articulated Locomotion, Crouch, Jump, Recoil, Reload & Katana Slash
+      // Ground Combat: Fluid Articulated Locomotion, Tactical Slide, Strafe Lean, Jump, Recoil, Reload & Katana Slash
       weaponMount.visible = true;
-      hipsPivot.rotation.set(0, 0, 0);
+      const damp = Math.min(1, dt * 14);
+      const lerpTo = (cur, tgt) => cur + (tgt - cur) * damp;
+      const sliding = !!(extras && extras.sliding);
+      const strafe = extras && extras.strafe ? extras.strafe : 0;
+      const landDip = extras && extras.landDip ? extras.landDip : 0;
       const tNow = performance.now() * 0.0025;
       const breath = Math.sin(tNow + this.animPhase) * 0.018;
-      headPivot.rotation.set(Math.max(-0.45, Math.min(0.45, -pitch * 0.55)), speed < 0.2 ? Math.sin(tNow * 0.6) * 0.14 : 0, 0);
+      headPivot.rotation.set(
+        lerpTo(headPivot.rotation.x, Math.max(-0.48, Math.min(0.48, -pitch * 0.55))),
+        lerpTo(headPivot.rotation.y, speed < 0.2 ? Math.sin(tNow * 0.6) * 0.14 : -strafe * 0.18),
+        0
+      );
 
-      if (airborneJump) {
-        hipsPivot.position.y = 0.96;
-        torsoPivot.rotation.set(0.12, 0, 0);
-        leftLeg.hip.rotation.set(0.65, 0, 0); leftLeg.knee.rotation.x = -1.1;
-        rightLeg.hip.rotation.set(-0.25, 0, 0); rightLeg.knee.rotation.x = -0.6;
-      } else if (speed > 0.4) {
-        this.animPhase += dt * Math.min(13.5, speed * 1.55);
+      if (sliding) {
+        // Dynamic Tactical Slide Pose: low lean-back, front leg extended, rear knee tucked
+        hipsPivot.position.y = lerpTo(hipsPivot.position.y, 0.44);
+        hipsPivot.rotation.x = lerpTo(hipsPivot.rotation.x, 0.62);
+        hipsPivot.rotation.z = lerpTo(hipsPivot.rotation.z, -strafe * 0.16);
+        torsoPivot.rotation.x = lerpTo(torsoPivot.rotation.x, -0.35);
+        torsoPivot.rotation.y = lerpTo(torsoPivot.rotation.y, 0.18);
+        leftLeg.hip.rotation.x = lerpTo(leftLeg.hip.rotation.x, 1.05);
+        leftLeg.knee.rotation.x = lerpTo(leftLeg.knee.rotation.x, -0.18);
+        rightLeg.hip.rotation.x = lerpTo(rightLeg.hip.rotation.x, -0.35);
+        rightLeg.knee.rotation.x = lerpTo(rightLeg.knee.rotation.x, -1.45);
+      } else if (airborneJump) {
+        hipsPivot.position.y = lerpTo(hipsPivot.position.y, 0.96);
+        hipsPivot.rotation.x = lerpTo(hipsPivot.rotation.x, 0);
+        hipsPivot.rotation.z = lerpTo(hipsPivot.rotation.z, -strafe * 0.12);
+        torsoPivot.rotation.x = lerpTo(torsoPivot.rotation.x, 0.12);
+        torsoPivot.rotation.y = lerpTo(torsoPivot.rotation.y, 0);
+        leftLeg.hip.rotation.x = lerpTo(leftLeg.hip.rotation.x, 0.68);
+        leftLeg.knee.rotation.x = lerpTo(leftLeg.knee.rotation.x, -1.15);
+        rightLeg.hip.rotation.x = lerpTo(rightLeg.hip.rotation.x, -0.25);
+        rightLeg.knee.rotation.x = lerpTo(rightLeg.knee.rotation.x, -0.62);
+      } else if (speed > 0.35) {
+        this.animPhase += dt * Math.min(14.5, speed * 1.58);
         const s = Math.sin(this.animPhase);
         const c = Math.cos(this.animPhase);
-        const stride = crouch ? 0.55 : Math.min(0.92, speed * 0.1);
-        hipsPivot.position.y = (crouch ? 0.64 : 0.92) + Math.abs(c) * 0.065;
-        hipsPivot.rotation.z = s * 0.04;
-        torsoPivot.rotation.x = crouch ? -0.26 : -Math.min(0.22, speed * 0.022);
-        torsoPivot.rotation.y = -s * 0.09;
+        const stride = crouch ? 0.56 : Math.min(0.98, speed * 0.105);
+        const targetY = (crouch ? 0.64 : 0.92) + Math.abs(c) * (crouch ? 0.04 : 0.072) - landDip * 0.25;
+        hipsPivot.position.y = lerpTo(hipsPivot.position.y, targetY);
+        hipsPivot.rotation.x = lerpTo(hipsPivot.rotation.x, 0);
+        hipsPivot.rotation.z = lerpTo(hipsPivot.rotation.z, s * 0.045 - strafe * 0.14);
+        torsoPivot.rotation.x = lerpTo(torsoPivot.rotation.x, crouch ? -0.28 : -Math.min(0.26, speed * 0.025));
+        torsoPivot.rotation.y = lerpTo(torsoPivot.rotation.y, -s * 0.1);
 
-        // Real 2-joint knee bending!
-        leftLeg.hip.rotation.set(s * stride + (crouch ? 0.45 : 0), 0, 0);
-        leftLeg.knee.rotation.x = -Math.max(0.08, -c * 0.95 + (crouch ? 0.65 : 0.18));
-        rightLeg.hip.rotation.set(-s * stride + (crouch ? 0.45 : 0), 0, 0);
-        rightLeg.knee.rotation.x = -Math.max(0.08, c * 0.95 + (crouch ? 0.65 : 0.18));
+        // Real 2-joint knee bending with smooth gait!
+        leftLeg.hip.rotation.x = lerpTo(leftLeg.hip.rotation.x, s * stride + (crouch ? 0.48 : 0));
+        leftLeg.knee.rotation.x = lerpTo(leftLeg.knee.rotation.x, -Math.max(0.08, -c * 0.98 + (crouch ? 0.68 : 0.18)));
+        rightLeg.hip.rotation.x = lerpTo(rightLeg.hip.rotation.x, -s * stride + (crouch ? 0.48 : 0));
+        rightLeg.knee.rotation.x = lerpTo(rightLeg.knee.rotation.x, -Math.max(0.08, c * 0.98 + (crouch ? 0.68 : 0.18)));
       } else {
-        hipsPivot.position.y = (crouch ? 0.62 : 0.92) + breath;
-        torsoPivot.rotation.set(crouch ? -0.22 : 0, 0, 0);
+        hipsPivot.position.y = lerpTo(hipsPivot.position.y, (crouch ? 0.62 : 0.92) + breath - landDip * 0.28);
+        hipsPivot.rotation.x = lerpTo(hipsPivot.rotation.x, 0);
+        hipsPivot.rotation.z = lerpTo(hipsPivot.rotation.z, 0);
+        torsoPivot.rotation.x = lerpTo(torsoPivot.rotation.x, crouch ? -0.22 : 0);
+        torsoPivot.rotation.y = lerpTo(torsoPivot.rotation.y, 0);
         if (crouch) {
-          leftLeg.hip.rotation.set(0.85, 0, 0); leftLeg.knee.rotation.x = -1.35;
-          rightLeg.hip.rotation.set(-0.2, 0, 0); rightLeg.knee.rotation.x = -0.95;
+          leftLeg.hip.rotation.x = lerpTo(leftLeg.hip.rotation.x, 0.85);
+          leftLeg.knee.rotation.x = lerpTo(leftLeg.knee.rotation.x, -1.35);
+          rightLeg.hip.rotation.x = lerpTo(rightLeg.hip.rotation.x, -0.2);
+          rightLeg.knee.rotation.x = lerpTo(rightLeg.knee.rotation.x, -0.95);
         } else {
-          leftLeg.hip.rotation.set(0.06, 0, -0.04); leftLeg.knee.rotation.x = -0.1;
-          rightLeg.hip.rotation.set(-0.06, 0, 0.04); rightLeg.knee.rotation.x = -0.08;
+          leftLeg.hip.rotation.x = lerpTo(leftLeg.hip.rotation.x, 0.06);
+          leftLeg.knee.rotation.x = lerpTo(leftLeg.knee.rotation.x, -0.1);
+          rightLeg.hip.rotation.x = lerpTo(rightLeg.hip.rotation.x, -0.06);
+          rightLeg.knee.rotation.x = lerpTo(rightLeg.knee.rotation.x, -0.08);
         }
       }
 
@@ -568,9 +601,10 @@ export function createCharacterRig(skinId = 0, name = "", showLabel = false, isB
         leftArm.elbow.rotation.x = 0.95;
       } else {
         const kick = this.recoilAnim * 0.18;
-        rightArm.shoulder.rotation.set(1.18 + kick, 0.08, 0.04);
+        const aimPitch = Math.max(-0.35, Math.min(0.45, -pitch * 0.42));
+        rightArm.shoulder.rotation.set(1.18 + aimPitch + kick, 0.08, 0.04);
         rightArm.elbow.rotation.x = 0.32 + kick * 0.6;
-        leftArm.shoulder.rotation.set(1.05 + kick * 0.5, -0.52, 0.06);
+        leftArm.shoulder.rotation.set(1.05 + aimPitch + kick * 0.5, -0.52, 0.06);
         leftArm.elbow.rotation.x = 0.58;
       }
     },

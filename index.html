@@ -54,16 +54,21 @@
       </button>
     </div>
 
-    <div class="opening-footer">ALBAB FIRE ZONE v4.0 • PRO EDITION • PLAY STORE READY</div>
+    <div class="opening-footer">ALBAB FIRE ZONE v5.0 • PRO EDITION • PLAY STORE READY</div>
   </div>
 
-  <!-- ==================== SNIPER SCOPE & VIGNETTES ==================== -->
-  <div id="scope-overlay" class="hidden">
-    <div class="scope-ring">
+  <!-- ==================== MULTI-LEVEL TELE SCOPE & VIGNETTES ==================== -->
+  <div id="scope-overlay" class="hidden scope-4x">
+    <div id="scope-ring" class="scope-ring">
+      <div class="scope-ticks-h"></div>
+      <div class="scope-ticks-v"></div>
       <div class="scope-line-h"></div>
       <div class="scope-line-v"></div>
+      <div class="scope-chevron"></div>
       <div class="scope-dot"></div>
-      <div class="scope-label">ALBAB 4X OPTIC</div>
+      <div id="scope-mag-badge" class="scope-mag-badge">4X TELE</div>
+      <div id="scope-range-badge" class="scope-range-badge">🎯 --m</div>
+      <div id="scope-breath-badge" class="scope-breath-badge hidden">🫁 STABIL</div>
     </div>
   </div>
   <div id="damage-vignette"></div>
@@ -282,9 +287,18 @@
           <div><strong>Tampilkan Counter FPS</strong><small>Pantau frame rate real-time</small></div>
           <label class="switch"><input type="checkbox" id="set-show-fps" checked /><span></span></label>
         </div>
+        <div class="s-row">
+          <div><strong>Tampilan Kamera &amp; Karakter</strong><small>Pilih TPP, FPP, atau hanya Crosshair tanpa tubuh karakter</small></div>
+          <div class="seg-group" id="set-cam-view">
+            <button class="sg-btn active" data-val="tpp">TPP</button>
+            <button class="sg-btn" data-val="tpp_close">BAHU</button>
+            <button class="sg-btn" data-val="fpp">FPP</button>
+            <button class="sg-btn" data-val="crosshair">CROSSHAIR</button>
+          </div>
+        </div>
         <div class="s-slider-row">
           <div class="s-sl-head"><strong>Sudut Pandang Kamera (FOV)</strong><span id="val-fov">65°</span></div>
-          <input type="range" id="set-fov" min="55" max="80" value="65" />
+          <input type="range" id="set-fov" min="55" max="85" value="65" />
         </div>
       </div>
 
@@ -297,16 +311,28 @@
             <button class="sg-btn" data-val="high">KUAT</button>
           </div>
         </div>
+        <div class="s-row">
+          <div><strong>Gyroscope HP (Miringkan HP)</strong><small>Bidikan presisi dengan sensor gerak HP</small></div>
+          <div class="seg-group" id="set-gyro">
+            <button class="sg-btn active" data-val="off">MATI</button>
+            <button class="sg-btn" data-val="ads">TELE</button>
+            <button class="sg-btn" data-val="always">SELALU</button>
+          </div>
+        </div>
+        <div class="s-slider-row">
+          <div class="s-sl-head"><strong>Sensitivitas Gyroscope</strong><span id="val-gyro-sens">100%</span></div>
+          <input type="range" id="set-gyro-sens" min="30" max="200" value="100" />
+        </div>
         <div class="s-slider-row">
           <div class="s-sl-head"><strong>Sensitivitas Umum</strong><span id="val-sens-gen">100%</span></div>
           <input type="range" id="set-sens-gen" min="25" max="200" value="100" />
         </div>
         <div class="s-slider-row">
-          <div class="s-sl-head"><strong>Sensitivitas Scope / ADS</strong><span id="val-sens-ads">85%</span></div>
+          <div class="s-sl-head"><strong>Sensitivitas Tele 1.5x / 2x</strong><span id="val-sens-ads">85%</span></div>
           <input type="range" id="set-sens-ads" min="20" max="200" value="85" />
         </div>
         <div class="s-slider-row">
-          <div class="s-sl-head"><strong>Sensitivitas Sniper 4x (AWM)</strong><span id="val-sens-sniper">65%</span></div>
+          <div class="s-sl-head"><strong>Sensitivitas Tele 4x / 8x Sniper</strong><span id="val-sens-sniper">65%</span></div>
           <input type="range" id="set-sens-sniper" min="15" max="180" value="65" />
         </div>
         <div class="s-row">
@@ -316,33 +342,59 @@
       </div>
 
       <div id="tab-controls" class="settings-pane hidden">
+        <div class="hud-editor-cta">
+          <div>
+            <strong>🎛️ Custom HUD — Atur Posisi Manual</strong>
+            <small>Geser posisi, ukuran &amp; transparansi Joystick + semua tombol bebas sesuka hati!</small>
+          </div>
+          <button id="btn-open-hud-editor" class="btn-gold hud-edit-launch">ATUR HUD</button>
+        </div>
+        <div class="s-row">
+          <div><strong>Mode Joystick</strong><small>Tetap di posisi atau Melayang mengikuti sentuhan jari kiri</small></div>
+          <div class="seg-group" id="set-joy-mode">
+            <button class="sg-btn active" data-val="fixed">TETAP</button>
+            <button class="sg-btn" data-val="floating">MELAYANG</button>
+          </div>
+        </div>
+        <div class="s-slider-row">
+          <div class="s-sl-head"><strong>Ukuran Joystick</strong><span id="val-joy-scale">100%</span></div>
+          <input type="range" id="set-joy-scale" min="70" max="150" value="100" />
+        </div>
+        <div class="s-slider-row">
+          <div class="s-sl-head"><strong>Transparansi Joystick</strong><span id="val-joy-opacity">90%</span></div>
+          <input type="range" id="set-joy-opacity" min="25" max="100" value="90" />
+        </div>
+        <div class="s-slider-row">
+          <div class="s-sl-head"><strong>Deadzone Joystick (Zona Netral)</strong><span id="val-joy-deadzone">12%</span></div>
+          <input type="range" id="set-joy-deadzone" min="5" max="30" value="12" />
+        </div>
         <div class="s-row">
           <div><strong>Auto-Loot (Ambil Otomatis)</strong><small>Otomatis ambil senjata, vest, medkit &amp; gloo</small></div>
           <label class="switch"><input type="checkbox" id="set-auto-loot" checked /><span></span></label>
         </div>
         <div class="s-row">
-          <div><strong>Auto-Sprint Joystick</strong><small>Lari cepat otomatis saat dorong penuh</small></div>
+          <div><strong>Auto-Sprint Joystick</strong><small>Lari cepat otomatis saat dorong penuh ke atas</small></div>
           <label class="switch"><input type="checkbox" id="set-auto-sprint" checked /><span></span></label>
         </div>
         <div class="s-row">
-          <div><strong>Getaran Haptik HP</strong><small>Getar halus saat tekan tombol, tembak &amp; ledakan</small></div>
+          <div><strong>Getaran Haptik HP</strong><small>Getar halus saat tekan tombol, tembak &amp; slide</small></div>
           <label class="switch"><input type="checkbox" id="set-haptics" checked /><span></span></label>
         </div>
         <div class="s-row">
           <div><strong>Tombol Tembak Kiri (HP)</strong><small>Atur tampilan tombol tembak kiri</small></div>
           <div class="seg-group" id="set-left-fire">
             <button class="sg-btn active" data-val="always">SELALU</button>
-            <button class="sg-btn" data-val="ads">SCOPE</button>
+            <button class="sg-btn" data-val="ads">TELE</button>
             <button class="sg-btn" data-val="off">MATI</button>
           </div>
         </div>
         <div class="s-slider-row">
-          <div class="s-sl-head"><strong>Ukuran Tombol Sentuh HP</strong><span id="val-touch-scale">100%</span></div>
-          <input type="range" id="set-touch-scale" min="80" max="130" value="100" />
+          <div class="s-sl-head"><strong>Ukuran Semua Tombol Sentuh HP</strong><span id="val-touch-scale">100%</span></div>
+          <input type="range" id="set-touch-scale" min="75" max="135" value="100" />
         </div>
         <div class="s-slider-row">
           <div class="s-sl-head"><strong>Transparansi Tombol HP</strong><span id="val-touch-opacity">88%</span></div>
-          <input type="range" id="set-touch-opacity" min="35" max="100" value="88" />
+          <input type="range" id="set-touch-opacity" min="30" max="100" value="88" />
         </div>
         <div class="s-row">
           <div><strong>Gaya Crosshair</strong><small>Bentuk bidikan tengah layar</small></div>
@@ -350,6 +402,7 @@
             <button class="sg-btn active" data-val="classic">KLASIK</button>
             <button class="sg-btn" data-val="dot">TITIK</button>
             <button class="sg-btn" data-val="circle">BULAT</button>
+            <button class="sg-btn" data-val="pro">PRO +</button>
           </div>
         </div>
         <div class="s-row">
@@ -552,11 +605,14 @@
       <div id="zone-alert" class="banner-alert hidden">ZONA AMAN MENYUSUT!</div>
       <div id="airdrop-alert" class="banner-alert airdrop hidden">📦 AIRDROP ALBAB JATUH!</div>
       <div id="drop-status-pill" class="drop-status-pill hidden">✈️ PESAWAT ALBAB-01 • Pilih lokasi mendarat</div>
+      <div id="move-state-pill" class="move-state-pill hidden">⚡ TACTICAL SLIDE</div>
     </div>
 
     <!-- TOP RIGHT: QUICK ACTIONS + KILL FEED -->
     <div id="hud-top-right">
       <div class="hud-quick-btns">
+        <button id="btn-cam-view-hud" class="mini-hud-btn wide" title="Ganti Tampilan: TPP / BAHU / FPP / CROSSHAIR">👁️ TPP</button>
+        <button id="btn-hud-editor-hud" class="mini-hud-btn" title="Atur Posisi Joystick &amp; Tombol">🎛️</button>
         <button id="btn-quickchat-toggle" class="mini-hud-btn" title="Radio Chat Cepat">💬</button>
         <button id="btn-fs-hud" class="mini-hud-btn" title="Layar Penuh">⛶</button>
         <button id="btn-settings-hud" class="mini-hud-btn" title="Pengaturan">⚙️</button>
@@ -566,6 +622,15 @@
       </div>
       <div id="quickchat-menu" class="quickchat-menu hidden"></div>
       <div id="kill-feed"></div>
+    </div>
+
+    <!-- TELE / ZOOM SWITCHER BAR (APPEARS WHEN SCOPING/ADS) -->
+    <div id="tele-zoom-bar" class="tele-zoom-bar hidden">
+      <button class="tz-btn" data-zoom="1x">1.5x</button>
+      <button class="tz-btn active" data-zoom="2x">2x</button>
+      <button class="tz-btn" data-zoom="4x">4x</button>
+      <button class="tz-btn" data-zoom="8x">8x</button>
+      <button id="btn-hold-breath" class="tz-btn breath" title="Tahan Napas (Stabilizer)">🫁</button>
     </div>
 
     <!-- ALTITUDE GAUGE -->
@@ -659,16 +724,46 @@
       </div>
     </div>
 
-    <!-- ERGONOMIC MOBILE TOUCH CONTROLS (LOWER Z-INDEX SO HUD BUTTONS ALWAYS RECEIVE TOUCHES!) -->
+    <!-- ERGONOMIC MOBILE TOUCH CONTROLS (CUSTOMIZABLE POSITIONS + FLOATING JOYSTICK!) -->
     <div id="touch-controls" class="hidden">
-      <div id="touch-joy-zone"><div id="touch-joy-base"><div id="touch-joy-knob"></div></div></div>
+      <div id="touch-joy-zone"></div>
+      <div id="touch-joy-base" class="hud-draggable" data-hud-key="joy">
+        <div id="joy-sprint-lock" class="joy-sprint-lock hidden">⚡</div>
+        <div id="touch-joy-knob"></div>
+      </div>
       <div id="touch-look-zone"></div>
-      <button id="touch-fire-left" class="touch-btn fire-btn left-fire">🔥</button>
-      <button id="touch-fire-right" class="touch-btn fire-btn main-fire">🔥</button>
-      <button id="touch-ads" class="touch-btn small-btn ads-btn">🎯</button>
-      <button id="touch-jump" class="touch-btn small-btn jump-btn">⬆️</button>
-      <button id="touch-crouch" class="touch-btn small-btn crouch-btn">⬇️</button>
-      <button id="touch-reload" class="touch-btn small-btn reload-btn">🔄</button>
+      <button id="touch-fire-left" class="touch-btn fire-btn left-fire hud-draggable" data-hud-key="fireLeft">🔥</button>
+      <button id="touch-fire-right" class="touch-btn fire-btn main-fire hud-draggable" data-hud-key="fireRight">🔥</button>
+      <button id="touch-ads" class="touch-btn small-btn ads-btn hud-draggable" data-hud-key="ads">🎯</button>
+      <button id="touch-zoom-cycle" class="touch-btn small-btn zoom-btn hud-draggable" data-hud-key="zoomCycle">2x</button>
+      <button id="touch-jump" class="touch-btn small-btn jump-btn hud-draggable" data-hud-key="jump">⬆️</button>
+      <button id="touch-crouch" class="touch-btn small-btn crouch-btn hud-draggable" data-hud-key="crouch">⬇️</button>
+      <button id="touch-reload" class="touch-btn small-btn reload-btn hud-draggable" data-hud-key="reload">🔄</button>
+      <button id="touch-freelook" class="touch-btn small-btn freelook-btn hud-draggable" data-hud-key="freelook">👁️</button>
+    </div>
+  </div>
+
+  <!-- ==================== INTERACTIVE CUSTOM HUD EDITOR BAR ==================== -->
+  <div id="hud-editor-bar" class="hud-editor-bar hidden">
+    <div class="he-top">
+      <span class="he-badge">🎛️ CUSTOM HUD EDITOR</span>
+      <span class="he-hint">Geser Joystick &amp; Tombol langsung di layar!</span>
+      <strong id="he-selected-name">Terpilih: Joystick</strong>
+    </div>
+    <div class="he-controls">
+      <label class="he-slider">
+        <span>Ukuran <b id="he-scale-val">100%</b></span>
+        <input type="range" id="he-scale" min="60" max="160" value="100" />
+      </label>
+      <label class="he-slider">
+        <span>Opasitas <b id="he-opacity-val">90%</b></span>
+        <input type="range" id="he-opacity" min="20" max="100" value="90" />
+      </label>
+      <div class="he-btns">
+        <button id="he-btn-reset-one" class="mini-btn">↺ Reset Ini</button>
+        <button id="he-btn-reset-all" class="mini-btn danger">↺ Default Semua</button>
+        <button id="he-btn-save" class="btn-gold he-save-btn">✓ SIMPAN</button>
+      </div>
     </div>
   </div>
 

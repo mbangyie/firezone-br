@@ -455,6 +455,29 @@ class SoundEngine {
     o.connect(g); g.connect(this.sfxGain); o.start(now); o.stop(now + 0.065);
   }
 
+  playSlide() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+    const n = ctx.createBufferSource(); n.buffer = this.noiseBuffer;
+    const f = ctx.createBiquadFilter(); f.type = "bandpass";
+    f.frequency.setValueAtTime(980, now); f.frequency.exponentialRampToValueAtTime(280, now + 0.42);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.26, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    n.connect(f); f.connect(g); g.connect(this.sfxGain); n.start(now); n.stop(now + 0.47);
+  }
+
+  playScopeZoom(zoomId = "2x") {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const pitchMap = { "1x": 520, "2x": 680, "4x": 860, "8x": 1120 };
+    const freq = pitchMap[zoomId] || 700;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "triangle"; o.frequency.setValueAtTime(freq * 0.78, now); o.frequency.exponentialRampToValueAtTime(freq, now + 0.065);
+    g.gain.setValueAtTime(0.16, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    o.connect(g); g.connect(this.sfxGain); o.start(now); o.stop(now + 0.085);
+  }
+
   playBooyah() {
     const ctx = this.ensureContext();
     if (!ctx) return;

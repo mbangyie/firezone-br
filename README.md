@@ -1,12 +1,30 @@
-# 🔥 ALBAB FIRE ZONE (v4.0 — Play Store Ready Edition)
+# 🔥 ALBAB FIRE ZONE (v5.0 — Pro Tactical & Play Store Edition)
 
-**ALBAB FIRE ZONE** adalah game **3D Battle Royale Multiplayer Online** bergaya Free Fire yang dirancang dengan standar kualitas Play Store (PWA Fullscreen Landscape, PBR articulated 3D heroes, 12 senjata taktis, Training Ground, Armory Skin, Misi Harian, dan kontrol sentuhan responsif untuk HP maupun PC).
+**ALBAB FIRE ZONE** adalah game **3D Battle Royale Multiplayer Online** bergaya Free Fire dengan standar kualitas Play Store (PWA Fullscreen Landscape, **Custom HUD Drag & Drop**, **Multi-Tele Scope 1.5x/2x/4x/8x**, **4 Mode Kamera termasuk Crosshair Only**, **Tactical Slide**, **360° Free-Look**, **Gyroscope HP**, 12 senjata, Training Ground, Armory Skin, dan Misi Harian).
 
-🔗 **Main Online Langsung:** https://mbangyie.github.io/firezone-br/?v=4
+🔗 **Main Online Langsung:** https://mbangyie.github.io/firezone-br/?v=5
 
 ---
 
-## ✨ Fitur Unggulan v4.0
+## ✨ Fitur Unggulan v5.0
+
+### 1. Custom HUD Editor & Pengaturan Joystick Pro
+- **Atur Posisi Manual (Drag & Drop)**: Masuk lewat **Pengaturan → Kontrol → ATUR HUD** atau tombol **`🎛️`** di arena untuk menggeser bebas posisi **Joystick** dan seluruh tombol kontrol dengan jari/mouse, lengkap dengan slider **Ukuran (60%–160%)** dan **Opasitas (20%–100%)** per tombol.
+- **Mode Joystick Lengkap**: Pilih **Tetap (Fixed)** atau **Melayang (Floating)** mengikuti sentuhan jari kiri, plus pengaturan **Ukuran Joystick**, **Transparansi**, **Deadzone**, dan indikator **Auto-Sprint Lock (`⚡`)**.
+
+### 2. Tele / Scope Zoom 4-Tingkat + Live Rangefinder
+- **Multi-Magnification Optic**: Ganti zoom secara instan **`1.5x Red Dot` → `2x Holo` → `4x Tele` → `8x Sniper`** via bar Tele di layar, tombol Zoom, `Tab`, atau Scroll Mouse.
+- **Live Rangefinder & Hold Breath**: Menampilkan jarak target secara real-time (`🎯 MUSUH 64m`) + tombol **Tahan Napas (`🫁` / `Shift`)** untuk menghilangkan goyangan scope & memperketat akurasi.
+
+### 3. Pilihan Tampilan Karakter & Kamera (`👁️`)
+- **TPP Klasik**, **TPP Bahu (Dekat)**, **FPP (Orang Pertama + Senjata 3D)**, dan **Crosshair Only (Tanpa Karakter)** — menyembunyikan tubuh karakter & senjata untuk jarak pandang super bersih dan bidikan presisi.
+- 4 Gaya Crosshair (**Klasik, Titik, Bulat, Pro +**) dan 5 warna pilihan.
+
+### 4. Pergerakan Karakter Halus + Fitur Pro Tambahan
+- **Momentum Halus & Tactical Slide**: Lari cepat lalu tekan Jongkok (`C` / `⬇️`) untuk meluncur (**Tactical Slide**) lengkap dengan efek debu & suara gesekan; bisa dibatalkan menjadi **Slide-Jump**!
+- **360° Free-Look (`👁️` / `Alt`)**: Pantau musuh di sekeliling tanpa mengubah arah lari.
+- **Gyroscope HP**: Bidik halus dengan memiringkan HP (Mati / Saat Tele / Selalu).
+- **Damage Direction Indicator**: Busur merah otomatis menunjuk arah datangnya tembakan musuh.
 
 ### 1. Visual 3D Realistis & Karakter Artikulasi 2-Sendi
 - **Karakter 3D Detail (PBR `MeshStandardMaterial`)**: Rig 2-sendi nyata (`hipsPivot`, `torsoPivot`, `headPivot`, lutut & siku berengsel) dengan animasi lari natural, jongkok, lompat, terjun bebas, buka parasut, recoil, reload, dan tebasan Katana.
@@ -37,7 +55,7 @@
 
 ## 🎮 Kontrol
 - **HP (Mobile)**: Virtual Joystick kiri, swipe layar kanan untuk membidik, tombol taktil Tembak, Bidik (ADS), Lompat, Jongkok, Gloo Wall, Asap, Medkit, Skill, Katana, Quick-Chat, dan Peta.
-- **PC**: `WASD` gerak, Mouse bidik/tembak, Klik Kanan ADS, `Shift` lari, `Spasi` lompat / terjun / parasut, `C` jongkok, `R` reload, `1/2/3` ganti senjata/Katana, `G` Gloo Wall, `Q` Granat, `X` Smoke Grenade, `H` Medkit, `V` Skill, `F` Terjun / Kendaraan, `E` Ambil Loot, `M` Peta.
+- **PC**: `WASD` gerak, Mouse bidik/tembak, Klik Kanan Tele/ADS, `Tab` / Scroll Mouse ganti Zoom `1.5x–8x`, `Shift` lari / tahan napas saat Tele, `Spasi` lompat / terjun / parasut, `C` jongkok / **Tactical Slide** (saat lari), `B` ganti tampilan (TPP/Bahu/FPP/Crosshair Only), `Alt` 360° Free-Look, `R` reload, `1/2/3` ganti senjata/Katana, `G` Gloo Wall, `Q` Granat, `X` Smoke Grenade, `H` Medkit, `V` Skill, `F` Terjun / Kendaraan, `E` Ambil Loot, `M` Peta.
 
 ---
 

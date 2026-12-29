@@ -1,12 +1,12 @@
-// ALBAB FIRE ZONE v4.0 — Pro 3D Battle Royale & Training Ground Engine
+// ALBAB FIRE ZONE v5.0 — Pro 3D Battle Royale & Training Ground Engine (Fluid Movement, Tactical Slide, Multi-Tele Scope, 4 Camera Views, Free-Look & Gyro)
 import * as THREE from "../vendor/three.module.js";
 import {
   MAP_RADIUS, PLANE_ALTITUDE, AUTO_CHUTE_AGL, BASE_MAX_HP, DEFAULT_SETTINGS,
-  SKINS, WEAPONS, POIS, ZONE_PHASES, BOT_NAMES, createRNG,
+  SKINS, WEAPONS, POIS, ZONE_PHASES, BOT_NAMES, SCOPE_LEVELS, SCOPE_ORDER, createRNG,
 } from "./config.js";
 import { IslandMap, getTerrainHeight } from "./map.js";
 import {
-  createCharacterRig, createCargoPlane, createVehicleBuggy,
+  createCharacterRig, buildWeaponMesh, createCargoPlane, createVehicleBuggy,
   createAirdropCrate, createLootMesh, createTargetDummy, createSmokeCloud, ParticlePool,
 } from "./entities.js";
 import { getTextures } from "./textures.js";
@@ -25,7 +25,15 @@ export class BattleRoyaleGame {
     this.settings = { ...DEFAULT_SETTINGS };
     this.renderer = null;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 680);
+    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.14, 680);
+    this.scene.add(this.camera);
+    this.fpWeaponGroup = new THREE.Group();
+    this.fpWeaponGroup.visible = false;
+    this.camera.add(this.fpWeaponGroup);
+    this.fpWeaponMesh = null;
+    this.fpWeaponId = "";
+    this.fpWeaponSkin = "";
+    this.fpRecoilKick = 0;
     this.particles = new ParticlePool(this.scene);
 
     canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
@@ -68,6 +76,27 @@ export class BattleRoyaleGame {
     this.camYaw = 0;
     this.camPitch = 0.18;
     this.currentFov = 65;
+
+    // v5.0 Fluid Movement, Tactical Slide, Multi-Tele Scope & 360° Free-Look
+    this.moveVelX = 0;
+    this.moveVelZ = 0;
+    this.slideTimer = 0;
+    this.slideCooldown = 0;
+    this.slideDirX = 0;
+    this.slideDirZ = 0;
+    this.crouchBlend = 0;
+    this.landDip = 0;
+    this.wasOnGround = true;
+    this.bobPhase = 0;
+    this.lastIsSprinting = false;
+
+    this.zoomLevel = "2x";
+    this.holdBreath = false;
+    this.scopeRange = 0;
+    this.scopeEnemyLock = false;
+    this.freeLookActive = false;
+    this.freeLookYaw = 0;
+    this.freeLookPitch = 0;
 
     this.inventory = { slots: [null, null, null], activeSlot: 2, medkits: 1, glooCount: 2, grenades: 2, smokes: 2 };
     this.fireCooldown = 0;
@@ -153,6 +182,90 @@ export class BattleRoyaleGame {
     if (this.lobbyRig) this.lobbyRig.setWeapon(this.lobbyWeaponId, this.weaponSkinId);
     const lp = this.getLocalPlayer();
     if (lp && lp.rig) lp.rig.setWeapon(lp.weaponId, this.weaponSkinId);
+    this.fpWeaponSkin = ""; // force refresh on FPP viewmodel
+  }
+
+  _refreshFpWeapon(weaponId) {
+    if (this.fpWeaponId === weaponId && this.fpWeaponSkin === this.weaponSkinId && this.fpWeaponMesh) return;
+    if (this.fpWeaponMesh) { this.fpWeaponGroup.remove(this.fpWeaponMesh); this.fpWeaponMesh = null; }
+    this.fpWeaponId = weaponId;
+    this.fpWeaponSkin = this.weaponSkinId;
+    const mesh = buildWeaponMesh(weaponId, this.weaponSkinId);
+    mesh.scale.setScalar(0.9);
+    this.fpWeaponMesh = mesh;
+    this.fpWeaponGroup.add(mesh);
+  }
+
+  getActiveScopeConfig() {
+    const slot = this.inventory.slots[this.inventory.activeSlot];
+    const w = slot ? WEAPONS[slot.id] : null;
+    if (!w || w.isMelee) return SCOPE_LEVELS["1x"];
+    const lvl = this.zoomLevel in SCOPE_LEVELS ? this.zoomLevel : (w.isSniper ? "8x" : "2x");
+    return SCOPE_LEVELS[lvl] || SCOPE_LEVELS["2x"];
+  }
+
+  setZoomLevel(lvl) {
+    if (!SCOPE_LEVELS[lvl]) return;
+    this.zoomLevel = lvl;
+    sound.playScopeZoom(lvl);
+    this.vibrate(12);
+    this._syncHud();
+  }
+
+  cycleZoomLevel(dir = 1) {
+    const slot = this.inventory.slots[this.inventory.activeSlot];
+    const w = slot ? WEAPONS[slot.id] : null;
+    const allowed = (w && w.shape === "sg") ? ["1x", "2x"] : SCOPE_ORDER;
+    const idx = allowed.indexOf(this.zoomLevel);
+    const next = allowed[(idx + dir + allowed.length) % allowed.length];
+    this.setZoomLevel(next);
+  }
+
+  setHoldBreath(active) {
+    this.holdBreath = !!active;
+    if (this.holdBreath) { sound.playUiTap(); this.vibrate(10); }
+  }
+
+  setFreeLook(active) {
+    this.freeLookActive = !!active;
+    if (this.freeLookActive) sound.playUiTap();
+  }
+
+  addFreeLookDelta(dx, dy) {
+    this.freeLookYaw = Math.max(-Math.PI, Math.min(Math.PI, this.freeLookYaw - dx));
+    this.freeLookPitch = Math.max(-0.75, Math.min(0.85, this.freeLookPitch + dy));
+  }
+
+  applyGyroDelta(dyaw, dpitch) {
+    if (this.mode !== "match" || this.matchEnded) return;
+    const mode = this.settings.gyroscope;
+    if (mode === "off" || (mode === "ads" && !this.input.ads)) return;
+    const sens = (this.settings.gyroSens || 100) / 100;
+    const scopeMult = this.input.ads ? this.getActiveScopeConfig().sensMult : 1.0;
+    this.camYaw += dyaw * sens * scopeMult;
+    this.camPitch = Math.max(-0.95, Math.min(1.15, this.camPitch + dpitch * sens * scopeMult));
+  }
+
+  triggerCrouchOrSlide() {
+    const p = this.getLocalPlayer();
+    if (!p || !p.alive || p.state !== "playing") return;
+    const horizSpd = Math.hypot(this.moveVelX, this.moveVelZ);
+    const groundY = getTerrainHeight(p.x, p.z);
+    const onGround = p.y <= groundY + 0.14 && p.vy <= 0.1;
+    if (onGround && horizSpd > 6.2 && !this.input.crouch && this.slideCooldown <= 0 && !this.healState.active) {
+      const len = horizSpd || 1;
+      this.slideDirX = this.moveVelX / len;
+      this.slideDirZ = this.moveVelZ / len;
+      this.slideTimer = 0.58;
+      this.slideCooldown = 1.25;
+      this.input.crouch = false;
+      this.vibrate(24);
+      sound.playSlide();
+      this.particles.burst(p.x, p.y + 0.18, p.z, 0xd8c9a8, 7, 4.2, 8, 0.36, 0.85);
+      return;
+    }
+    this.input.crouch = !this.input.crouch;
+    sound.playUiTap();
   }
 
   setLobbyWeapon(weaponId) {
@@ -245,6 +358,9 @@ export class BattleRoyaleGame {
   }
 
   _clearMatchEntities() {
+    this.fpWeaponGroup.visible = false;
+    this.slideTimer = 0; this.slideCooldown = 0; this.moveVelX = 0; this.moveVelZ = 0;
+    this.freeLookActive = false; this.freeLookYaw = 0; this.freeLookPitch = 0; this.holdBreath = false;
     if (this.lobbyStage) { this.scene.remove(this.lobbyStage); this.lobbyStage = null; }
     if (this.lobbyRig) { this.scene.remove(this.lobbyRig.root); this.lobbyRig = null; }
     if (this.plane) { this.scene.remove(this.plane.mesh); this.plane = null; }
@@ -607,6 +723,9 @@ export class BattleRoyaleGame {
     this.inventory.activeSlot = idx;
     this.reloadState.active = false;
     const p = this.getLocalPlayer();
+    const w = WEAPONS[this.inventory.slots[idx].id];
+    if (w && w.isSniper) this.zoomLevel = "8x";
+    else if (w && w.shape === "sg" && (this.zoomLevel === "4x" || this.zoomLevel === "8x")) this.zoomLevel = "1x";
     if (p) { p.weaponId = this.inventory.slots[idx].id; p.rig.setWeapon(p.weaponId, this.weaponSkinId); }
     sound.playUiTap();
     this._syncHud();
@@ -890,7 +1009,8 @@ export class BattleRoyaleGame {
     const hero = this.getLocalHero();
     const isRage = p.activeSkill === "crimson_rage";
     this.fireCooldown = w.fireRate * (isRage ? 0.78 : 1.0);
-    this.recoilPitch += w.recoil * (hero.id === 5 ? 0.8 : 1.0) * (this.input.ads ? 0.65 : 1.0);
+    this.recoilPitch += w.recoil * (hero.id === 5 ? 0.8 : 1.0) * (this.input.ads ? (this.holdBreath ? 0.48 : 0.65) : 1.0);
+    this.fpRecoilKick = Math.min(0.18, this.fpRecoilKick + (w.isSniper || w.shape === "sg" ? 0.14 : 0.055));
     this.spreadBloom = Math.min(0.05, this.spreadBloom + 0.0075);
     if (w.isSniper || w.shape === "sg") { this.screenShake = Math.max(this.screenShake, 0.14); this.vibrate(22); }
     else this.vibrate(8);
@@ -909,7 +1029,8 @@ export class BattleRoyaleGame {
 
     const muzzleOrigin = new THREE.Vector3(p.x, p.y + (p.crouch ? 1.05 : 1.45), p.z);
     const baseDir = aimPoint.sub(muzzleOrigin).normalize();
-    const spread = (this.input.ads ? w.adsSpread : w.spread) + this.spreadBloom;
+    const breathMult = (this.input.ads && this.holdBreath) ? 0.45 : 1.0;
+    const spread = ((this.input.ads ? w.adsSpread : w.spread) + this.spreadBloom) * breathMult;
     const hitTotals = new Map();
 
     let dmgMult = isRage ? 1.28 : 1.0;
@@ -1559,7 +1680,23 @@ export class BattleRoyaleGame {
       return;
     }
 
-    p.crouch = this.input.crouch;
+    // Fluid Pro Movement: Momentum Acceleration, Tactical Slide, Smooth Crouch, Jump-Slide & Landing Cushion
+    if (this.slideCooldown > 0) this.slideCooldown = Math.max(0, this.slideCooldown - dt);
+    if (this.landDip > 0) this.landDip = Math.max(0, this.landDip - dt * 2.2);
+    if (this.fpRecoilKick > 0) this.fpRecoilKick = Math.max(0, this.fpRecoilKick - dt * 0.9);
+
+    const sliding = this.slideTimer > 0;
+    if (sliding) {
+      this.slideTimer = Math.max(0, this.slideTimer - dt);
+      if (this.settings.quality !== "low" && Math.random() < 0.45) {
+        this.particles.burst(p.x, p.y + 0.12, p.z, 0xd8c9a8, 1, 1.5, 4, 0.25, 0.65);
+      }
+    }
+
+    p.crouch = this.input.crouch || sliding;
+    const targetCrouchBlend = sliding ? 1.25 : this.input.crouch ? 1.0 : 0.0;
+    this.crouchBlend += (targetCrouchBlend - this.crouchBlend) * Math.min(1, dt * 13);
+
     const hero = this.getLocalHero();
     const curSlot = this.inventory.slots[this.inventory.activeSlot];
     const curWep = curSlot ? WEAPONS[curSlot.id] : null;
@@ -1568,11 +1705,30 @@ export class BattleRoyaleGame {
     else if (p.activeSkill === "aura_albab") speedMult *= 1.18;
     else if (p.activeSkill === "cyber_dome") speedMult *= 1.12;
 
-    const isSprinting = (this.keys["ShiftLeft"] || this.keys["ShiftRight"] || this.input.sprint) && fwd > 0.3 && !p.crouch && !this.input.ads;
-    let speed = (p.crouch ? 3.8 : this.input.ads ? 4.4 : isSprinting ? 9.5 : 6.9) * speedMult;
-    if (this.healState.active) speed = 2.6;
+    const isSprinting = (this.keys["ShiftLeft"] || this.keys["ShiftRight"] || this.input.sprint) && fwd > 0.3 && !this.input.crouch && !this.input.ads && !sliding;
+    this.lastIsSprinting = isSprinting;
+    let desiredSpeed = (this.input.crouch ? 4.0 : this.input.ads ? 4.6 : isSprinting ? 9.8 : 7.1) * speedMult;
+    if (this.healState.active) desiredSpeed = 2.8;
 
-    p.vx = moveWorldX * speed; p.vz = moveWorldZ * speed;
+    const prevGround = getTerrainHeight(p.x, p.z);
+    const onGroundNow = p.y <= prevGround + 0.12 && p.vy <= 0.1;
+
+    if (sliding) {
+      const slideFrac = this.slideTimer / 0.58;
+      const slideSpd = (6.6 + 6.4 * slideFrac) * speedMult;
+      this.moveVelX = this.slideDirX * slideSpd;
+      this.moveVelZ = this.slideDirZ * slideSpd;
+    } else {
+      const targetVx = moveWorldX * desiredSpeed;
+      const targetVz = moveWorldZ * desiredSpeed;
+      const accel = onGroundNow ? (mag > 0.05 ? 18.0 : 15.0) : 5.8;
+      const f = Math.min(1, dt * accel);
+      this.moveVelX += (targetVx - this.moveVelX) * f;
+      this.moveVelZ += (targetVz - this.moveVelZ) * f;
+      if (Math.hypot(this.moveVelX, this.moveVelZ) < 0.06 && mag < 0.05) { this.moveVelX = 0; this.moveVelZ = 0; }
+    }
+
+    p.vx = this.moveVelX; p.vz = this.moveVelZ;
     p.x += p.vx * dt; p.z += p.vz * dt;
     const rDist = Math.hypot(p.x, p.z);
     if (rDist > MAP_RADIUS - 8) { p.x *= (MAP_RADIUS - 8) / rDist; p.z *= (MAP_RADIUS - 8) / rDist; }
@@ -1580,15 +1736,25 @@ export class BattleRoyaleGame {
     const newGround = getTerrainHeight(p.x, p.z);
     const onGround = p.y <= newGround + 0.08 && p.vy <= 0;
     if (onGround) {
+      if (!this.wasOnGround) { this.landDip = 0.26; sound.playFootstep(true); }
       p.y = newGround; p.vy = 0;
-      if (this.keys["Space"] || this.input.jump) { p.vy = p.activeSkill === "viper_dash" ? 10.2 : 7.9; this.input.jump = false; }
+      if (this.keys["Space"] || this.input.jump) {
+        p.vy = p.activeSkill === "viper_dash" ? 10.4 : (sliding ? 8.6 : 8.1);
+        this.slideTimer = 0; // slide-jump cancel!
+        this.input.crouch = false;
+        this.input.jump = false;
+      }
     } else {
-      p.vy -= 21 * dt; p.y += p.vy * dt;
-      if (p.y < newGround) { p.y = newGround; p.vy = 0; sound.playFootstep(true); }
+      p.vy -= 21.5 * dt; p.y += p.vy * dt;
+      if (p.y < newGround) { p.y = newGround; p.vy = 0; this.landDip = 0.26; sound.playFootstep(true); }
     }
+    this.wasOnGround = onGround;
 
     const horizSpd = Math.hypot(p.vx, p.vz);
-    if (onGround && horizSpd > 2.0) {
+    if (onGround && horizSpd > 1.2 && !sliding) {
+      this.bobPhase += dt * (isSprinting ? 11.2 : 8.0);
+    }
+    if (onGround && horizSpd > 2.0 && !sliding) {
       this.stepSoundAcc += dt * (isSprinting ? 3.1 : 2.1);
       if (this.stepSoundAcc >= 1) {
         this.stepSoundAcc = 0; sound.playFootstep(isSprinting);
@@ -1598,10 +1764,21 @@ export class BattleRoyaleGame {
       }
     }
 
-    this.map.resolvePlayerCollisions(p, 0.48, p.crouch ? 1.25 : 1.75);
+    // Subtle Scope Breathing Sway on 4x / 8x Tele (eliminated while Holding Breath!)
+    if (this.input.ads && curWep && !curWep.isMelee && !this.holdBreath) {
+      const sc = this.getActiveScopeConfig();
+      if (sc.sway > 0) {
+        const tSw = performance.now() * 0.0022;
+        const cMult = p.crouch ? 0.5 : 1.0;
+        this.camYaw += Math.sin(tSw) * sc.sway * cMult * dt * 14;
+        this.camPitch += Math.cos(tSw * 1.35) * sc.sway * cMult * dt * 10;
+      }
+    }
+
+    this.map.resolvePlayerCollisions(p, 0.48, p.crouch ? 1.2 : 1.75);
     p.yaw = this.camYaw; p.pitch = this.camPitch;
     p.rig.root.position.set(p.x, p.y, p.z); p.rig.root.rotation.y = p.yaw;
-    p.rig.updateAnim(dt, horizSpd, "playing", p.crouch, p.armor, p.pitch, !onGround);
+    p.rig.updateAnim(dt, horizSpd, "playing", p.crouch, p.armor, p.pitch, !onGround, { sliding, strafe: right, landDip: this.landDip });
 
     if (this.reloadState.active) {
       this.reloadState.timer -= dt;
@@ -1772,55 +1949,134 @@ export class BattleRoyaleGame {
     if ((!target || !target.alive) && this.spectateId) target = this.combatants.get(this.spectateId) || target;
     if (!target) return;
 
+    // Smoothly return 360° Free-Look to forward view on release
+    if (!this.freeLookActive) {
+      const rf = Math.min(1, dt * 12);
+      this.freeLookYaw += (0 - this.freeLookYaw) * rf;
+      this.freeLookPitch += (0 - this.freeLookPitch) * rf;
+      if (Math.abs(this.freeLookYaw) < 0.002) this.freeLookYaw = 0;
+      if (Math.abs(this.freeLookPitch) < 0.002) this.freeLookPitch = 0;
+    }
+
     const slot = this.inventory.slots[this.inventory.activeSlot];
     const w = slot ? WEAPONS[slot.id] : WEAPONS.DEAGLE;
     const isAds = this.input.ads && target.isLocal && target.state === "playing" && !w.isMelee;
-    const isSniperAds = isAds && !!w.isSniper;
+    const scopeCfg = this.getActiveScopeConfig();
+    const isTeleOptic = isAds && (scopeCfg.id === "2x" || scopeCfg.id === "4x" || scopeCfg.id === "8x");
+    const camView = target.isLocal ? (this.settings.cameraView || "tpp") : "tpp";
+    const isFirstPerson = camView === "fpp" || camView === "crosshair";
 
     const baseFov = this.settings.fov || 65;
-    const targetFov = target.state === "in_plane" ? baseFov + 7 : target.state === "driving" ? baseFov + 9 : isAds ? w.adsFov : baseFov;
+    const targetFov = target.state === "in_plane" ? baseFov + 7
+      : target.state === "driving" ? baseFov + 9
+      : isAds ? scopeCfg.fov
+      : (this.slideTimer > 0 ? baseFov + 6 : this.lastIsSprinting ? baseFov + 3.5 : baseFov);
+
     this.currentFov += (targetFov - this.currentFov) * Math.min(1, dt * 14);
-    if (Math.abs(this.camera.fov - this.currentFov) > 0.05) { this.camera.fov = this.currentFov; this.camera.updateProjectionMatrix(); }
+    if (Math.abs(this.camera.fov - this.currentFov) > 0.04) { this.camera.fov = this.currentFov; this.camera.updateProjectionMatrix(); }
 
-    this.ui.setScopeVisible(isSniperAds);
-    if (target.isLocal && target.rig) target.rig.root.visible = target.state !== "in_plane" && !isSniperAds;
+    // Visibility of Local Character Rig & First-Person Weapon Viewmodel
+    if (target.isLocal && target.rig) {
+      const hideBody = target.state === "in_plane" || isTeleOptic || (target.state === "playing" && isFirstPerson);
+      target.rig.root.visible = !hideBody;
 
-    const sinY = Math.sin(this.camYaw), cosY = Math.cos(this.camYaw), cosP = Math.cos(this.camPitch), sinP = Math.sin(this.camPitch);
+      const showFpGun = camView === "fpp" && target.state === "playing" && !isTeleOptic;
+      this.fpWeaponGroup.visible = showFpGun;
+      if (showFpGun) {
+        this._refreshFpWeapon(w.id);
+        const horizSpd = Math.hypot(this.moveVelX, this.moveVelZ);
+        const bobX = Math.sin(this.bobPhase) * Math.min(0.018, horizSpd * 0.0022);
+        const bobY = Math.abs(Math.cos(this.bobPhase)) * Math.min(0.018, horizSpd * 0.0022);
+        const targetX = isAds ? 0.0 : 0.25;
+        const targetY = isAds ? -0.17 : -0.24;
+        const targetZ = isAds ? -0.42 : -0.52;
+        this.fpWeaponGroup.position.set(targetX + bobX, targetY - bobY - this.landDip * 0.12, targetZ + this.fpRecoilKick);
+        this.fpWeaponGroup.rotation.set(this.fpRecoilKick * 0.85, isAds ? 0 : -0.06, this.slideTimer > 0 ? 0.22 : 0);
+      }
+    } else {
+      this.fpWeaponGroup.visible = false;
+    }
+
+    const effYaw = this.camYaw + (isAds ? 0 : this.freeLookYaw);
+    const effPitch = Math.max(-0.95, Math.min(1.15, this.camPitch + (isAds ? 0 : this.freeLookPitch)));
+    const sinY = Math.sin(effYaw), cosY = Math.cos(effYaw), cosP = Math.cos(effPitch), sinP = Math.sin(effPitch);
     const shakeX = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0;
     const shakeY = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0;
 
     if (target.state === "in_plane") {
+      this.ui.setScopeState({ active: false });
       this.camera.position.set(target.x + sinY * cosP * 29, target.y + 8 + sinP * 29, target.z + cosY * cosP * 29);
       this.camera.lookAt(target.x, target.y, target.z); return;
     }
     if (target.state === "driving") {
-      const dist = 7.6, cx = target.x + Math.sin(target.yaw) * dist, cz = target.z + Math.cos(target.yaw) * dist;
+      this.ui.setScopeState({ active: false });
+      const dist = 7.6, cx = target.x + Math.sin(target.yaw + this.freeLookYaw) * dist, cz = target.z + Math.cos(target.yaw + this.freeLookYaw) * dist;
       const cy = Math.max(getTerrainHeight(cx, cz) + 1.5, target.y + 3.6);
       this.camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 8));
       this.camera.lookAt(target.x, target.y + 1.2, target.z); return;
     }
     if (target.state === "skydiving" || target.state === "parachuting") {
+      this.ui.setScopeState({ active: false });
       const dist = target.state === "parachuting" ? 8.8 : 7.0;
       const cx = target.x + sinY * cosP * dist, cz = target.z + cosY * cosP * dist;
       this.camera.position.set(cx, Math.max(getTerrainHeight(cx, cz) + 1.2, target.y + 3.3 + sinP * dist), cz);
       this.camera.lookAt(target.x, target.y + 1.3, target.z); return;
     }
 
-    const pivotY = target.y + (target.crouch ? 1.22 : 1.62);
-    const rightOff = isSniperAds ? 0 : isAds ? 0.56 : 0.78;
+    const eyeH = 1.62 - this.crouchBlend * 0.44 - this.landDip * 0.28;
+    const bobCam = isFirstPerson ? Math.sin(this.bobPhase * 2) * Math.min(0.032, Math.hypot(this.moveVelX, this.moveVelZ) * 0.0036) : 0;
+    const pivotY = target.y + eyeH + bobCam;
+    const rightOff = (isTeleOptic || isFirstPerson) ? 0 : (isAds ? 0.52 : (camView === "tpp_close" ? 0.64 : 0.78));
     const pivot = new THREE.Vector3(target.x + cosY * rightOff, pivotY, target.z - sinY * rightOff);
     const lookDir = new THREE.Vector3(-sinY * cosP, -sinP, -cosY * cosP).normalize();
 
-    if (isSniperAds) {
-      this.camera.position.set(pivot.x + shakeX * 0.2, pivot.y + shakeY * 0.2, pivot.z);
-      this.camera.lookAt(pivot.clone().addScaledVector(lookDir, 40)); return;
+    if (isTeleOptic || isFirstPerson) {
+      this.camera.position.set(pivot.x + shakeX * 0.18, pivot.y + shakeY * 0.18, pivot.z);
+      this.camera.lookAt(pivot.clone().addScaledVector(lookDir, 45));
+    } else {
+      const desiredDist = isAds ? 1.85 : (camView === "tpp_close" ? 2.65 : 4.2);
+      const backDir = lookDir.clone().negate();
+      const camHit = this.map.raycastWorld(pivot, backDir, desiredDist);
+      const camPos = pivot.clone().addScaledVector(backDir, Math.max(0.7, camHit.distance - 0.35));
+      camPos.y = Math.max(getTerrainHeight(camPos.x, camPos.z) + 0.55, camPos.y);
+      this.camera.position.set(camPos.x + shakeX, camPos.y + shakeY, camPos.z);
+      this.camera.lookAt(pivot.clone().addScaledVector(lookDir, 36));
     }
-    const desiredDist = isAds ? 1.95 : 4.2, backDir = lookDir.clone().negate();
-    const camHit = this.map.raycastWorld(pivot, backDir, desiredDist);
-    const camPos = pivot.clone().addScaledVector(backDir, Math.max(0.7, camHit.distance - 0.35));
-    camPos.y = Math.max(getTerrainHeight(camPos.x, camPos.z) + 0.55, camPos.y);
-    this.camera.position.set(camPos.x + shakeX, camPos.y + shakeY, camPos.z);
-    this.camera.lookAt(pivot.clone().addScaledVector(lookDir, 32));
+
+    // Live Rangefinder & Enemy Lock Detection while Scoping/ADS
+    if (isAds) {
+      const camOrigin = this.camera.position;
+      const worldRes = this.map.raycastWorld(camOrigin, lookDir, w.range);
+      let bestDist = worldRes.distance;
+      let lockedEnemy = false;
+      if (this.isTrainingMode) {
+        for (const d of this.dummies) {
+          const tHit = this._rayCylinder(camOrigin, lookDir, d.x, d.y + 0.4, d.z, 0.58, 1.7);
+          if (tHit > 0 && tHit < bestDist) { bestDist = tHit; lockedEnemy = true; }
+        }
+      } else {
+        for (const other of this.combatants.values()) {
+          if (!other.alive || other.id === this.localId || other.state === "in_plane" || this.isFriendly(target, other)) continue;
+          const tHit = this._rayCylinder(camOrigin, lookDir, other.x, other.y, other.z, 0.62, 1.8);
+          if (tHit > 0 && tHit < bestDist) { bestDist = tHit; lockedEnemy = true; }
+        }
+      }
+      this.scopeRange = Math.round(bestDist);
+      this.scopeEnemyLock = lockedEnemy;
+    } else {
+      this.holdBreath = false;
+      this.scopeRange = 0;
+      this.scopeEnemyLock = false;
+    }
+
+    this.ui.setScopeState({
+      active: isAds,
+      zoomId: scopeCfg.id,
+      scopeCfg,
+      rangeMeters: this.scopeRange,
+      enemyLock: this.scopeEnemyLock,
+      holdBreath: this.holdBreath,
+    });
   }
 
   _sendNetworkTick() {
@@ -1912,6 +2168,8 @@ export class BattleRoyaleGame {
       inventory: this.inventory, reloadState: this.reloadState, healState: this.healState,
       skillState: this.skillState, hero: this.getLocalHero(),
       spreadBloom: this.spreadBloom, ads: this.input.ads,
+      zoomLevel: this.zoomLevel, sliding: this.slideTimer > 0, sprinting: this.lastIsSprinting,
+      freeLookActive: this.freeLookActive, cameraView: this.settings.cameraView || "tpp",
     });
   }
 }
