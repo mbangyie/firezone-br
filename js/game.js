@@ -1,8 +1,8 @@
-// ALBAB FIRE ZONE v5.0 — Pro 3D Battle Royale & Training Ground Engine (Fluid Movement, Tactical Slide, Multi-Tele Scope, 4 Camera Views, Free-Look & Gyro)
+// ALBAB FIRE ZONE v7.0 — FREE FIRE MAX Engine (760m 14-POI Map, Drag-Headshot Assist, EP/Mushrooms, Vending Arsenal, Launch Pads, Explosive Barrels, Prone & Auto-Run)
 import * as THREE from "../vendor/three.module.js";
 import {
-  MAP_RADIUS, PLANE_ALTITUDE, AUTO_CHUTE_AGL, BASE_MAX_HP, DEFAULT_SETTINGS,
-  SKINS, WEAPONS, POIS, ZONE_PHASES, BOT_NAMES, SCOPE_LEVELS, SCOPE_ORDER, createRNG,
+  MAP_RADIUS, PLANE_ALTITUDE, AUTO_CHUTE_AGL, BASE_MAX_HP, MAX_EP, DEFAULT_SETTINGS,
+  SKINS, WEAPONS, POIS, ZONE_PHASES, BOT_NAMES, SCOPE_LEVELS, SCOPE_ORDER, VENDING_ITEMS, createRNG,
 } from "./config.js";
 import { IslandMap, getTerrainHeight } from "./map.js";
 import {
@@ -25,7 +25,7 @@ export class BattleRoyaleGame {
     this.settings = { ...DEFAULT_SETTINGS };
     this.renderer = null;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.14, 680);
+    this.camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.14, 1180);
     this.scene.add(this.camera);
     this.fpWeaponGroup = new THREE.Group();
     this.fpWeaponGroup.visible = false;
@@ -74,11 +74,20 @@ export class BattleRoyaleGame {
     };
 
     this.keys = {};
-    this.input = { moveX: 0, moveZ: 0, fire: false, ads: false, jump: false, crouch: false, sprint: false, diveFast: false };
+    this.input = { moveX: 0, moveZ: 0, fire: false, ads: false, jump: false, crouch: false, prone: false, sprint: false, autoRun: false, diveFast: false };
     this.pointerLocked = false;
     this.camYaw = 0;
     this.camPitch = 0.18;
-    this.currentFov = 65;
+    this.currentFov = 66;
+
+    // v7.0 Free Fire MAX Systems: EP, Match FF Coins, UAV Drone, Launch Pad, Prone, Drag-Headshot
+    this.matchCoins = 300;
+    this.uavTimer = 0;
+    this.epRegenAcc = 0;
+    this.launchTimer = 0;
+    this.launchVx = 0;
+    this.launchVz = 0;
+    this.lastActiveGunSlot = 0;
 
     // v5.0 Fluid Movement, Tactical Slide, Multi-Tele Scope & 360° Free-Look
     this.moveVelX = 0;
@@ -259,6 +268,7 @@ export class BattleRoyaleGame {
   triggerCrouchOrSlide() {
     const p = this.getLocalPlayer();
     if (!p || !p.alive || p.state !== "playing") return;
+    if (this.input.prone) { this.input.prone = false; this.input.crouch = true; sound.playUiTap(); return; }
     const horizSpd = Math.hypot(this.moveVelX, this.moveVelZ);
     const groundY = getTerrainHeight(p.x, p.z);
     const onGround = p.y <= groundY + 0.14 && p.vy <= 0.1;
@@ -276,6 +286,120 @@ export class BattleRoyaleGame {
     }
     this.input.crouch = !this.input.crouch;
     sound.playUiTap();
+  }
+
+  toggleProne() {
+    const p = this.getLocalPlayer();
+    if (!p || !p.alive || p.state !== "playing") return;
+    this.input.prone = !this.input.prone;
+    if (this.input.prone) { this.input.crouch = false; this.input.autoRun = false; this.slideTimer = 0; }
+    sound.playUiTap();
+    this.vibrate(14);
+  }
+
+  toggleAutoRun() {
+    const p = this.getLocalPlayer();
+    if (!p || !p.alive || p.state !== "playing") return;
+    this.input.autoRun = !this.input.autoRun;
+    if (this.input.autoRun) { this.input.crouch = false; this.input.prone = false; }
+    sound.playUiTap();
+  }
+
+  quickSwapWeapon() {
+    const cur = this.inventory.activeSlot;
+    if (cur === 0 && this.inventory.slots[1]) this.switchWeaponSlot(1);
+    else if (cur === 1 && this.inventory.slots[0]) this.switchWeaponSlot(0);
+    else if (cur === 2) {
+      if (this.inventory.slots[0]) this.switchWeaponSlot(0);
+      else if (this.inventory.slots[1]) this.switchWeaponSlot(1);
+    } else if (this.inventory.slots[2]) this.switchWeaponSlot(2);
+  }
+
+  // FREE FIRE SIGNATURE DRAG-SHOT / DRAG-HEADSHOT ASSIST!
+  applyDragShotAim(dx, dy, baseSens, ySign = 1) {
+    const dragMult = (this.settings.dragShotSens || 120) / 100;
+    const effSens = baseSens * dragMult;
+    this.camYaw -= dx * effSens;
+    this.camPitch = Math.max(-0.95, Math.min(1.15, this.camPitch + dy * effSens * ySign));
+
+    // When dragging UP while firing (dy < -1.2), apply Free Fire style smooth vertical Headshot Lock!
+    if (dy < -1.2 && this.settings.aimAssist !== "off") {
+      const p = this.getLocalPlayer();
+      if (!p || !p.alive || p.state !== "playing") return;
+      const camOrigin = this.camera.position, camDir = new THREE.Vector3();
+      this.camera.getWorldDirection(camDir);
+      let bestTarget = null, bestDot = 0.982;
+      const candidates = this.isTrainingMode ? this.dummies : [...this.combatants.values()];
+      for (const t of candidates) {
+        if (!this.isTrainingMode && (!t.alive || t.id === this.localId || t.state === "in_plane" || this.isFriendly(p, t))) continue;
+        const headY = this.isTrainingMode ? (t.y + 1.88) : (t.y + (t.crouch ? 1.24 : 1.68));
+        const toHead = new THREE.Vector3(t.x - camOrigin.x, headY - camOrigin.y, t.z - camOrigin.z);
+        const dist = toHead.length();
+        if (dist > 140 || dist < 1.5) continue;
+        toHead.divideScalar(dist);
+        const dot = camDir.dot(toHead);
+        if (dot > bestDot) { bestDot = dot; bestTarget = { x: t.x, y: headY, z: t.z }; }
+      }
+      if (bestTarget) {
+        const dxH = bestTarget.x - camOrigin.x, dzH = bestTarget.z - camOrigin.z, dyH = bestTarget.y - camOrigin.y;
+        const tgtYaw = Math.atan2(-dxH, -dzH);
+        const tgtPitch = Math.max(-0.9, Math.min(0.9, -Math.atan2(dyH, Math.hypot(dxH, dzH))));
+        let dYaw = tgtYaw - this.camYaw;
+        while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+        while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        const pull = Math.min(0.45, Math.abs(dy) * 0.025 * (this.settings.aimAssist === "high" ? 1.3 : 1.0));
+        this.camYaw += dYaw * pull * 0.55;
+        this.camPitch += (tgtPitch - this.camPitch) * pull;
+      }
+    }
+  }
+
+  buyVendingItem(itemId) {
+    const p = this.getLocalPlayer();
+    if (!p || !p.alive || p.state !== "playing") return false;
+    const item = VENDING_ITEMS.find((v) => v.id === itemId);
+    if (!item) return false;
+    if (!this.isTrainingMode && this.matchCoins < item.cost) {
+      this.ui.flashStreak(`🪙 KOIN KURANG! Butuh ${item.cost} Koin Perang`);
+      sound.playUiTap();
+      return false;
+    }
+    if (!this.isTrainingMode) this.matchCoins -= item.cost;
+
+    if (itemId === "gloo3") this.inventory.glooCount = Math.min(9, this.inventory.glooCount + 3);
+    else if (itemId === "med2") { this.inventory.medkits = Math.min(9, this.inventory.medkits + 2); p.ep = Math.min(MAX_EP, (p.ep || 0) + 100); }
+    else if (itemId === "vest3") { p.vestLv = 3; p.armor = 100; }
+    else if (itemId === "uav") { this.uavTimer = 12.0; sound.playSkill("phantom_scan"); }
+    else if (itemId === "groza") {
+      this.inventory.slots[0] = { id: "GROZA", ammo: WEAPONS.GROZA.magSize, reserve: 140 };
+      this.switchWeaponSlot(0);
+    } else if (itemId === "awm") {
+      this.inventory.slots[1] = { id: "AWM", ammo: WEAPONS.AWM.magSize, reserve: 25 };
+      this.switchWeaponSlot(1);
+    }
+    sound.playBooyah();
+    this.vibrate(25);
+    this.ui.flashStreak(`🏪 TERBELI: ${item.icon} ${item.name}!`);
+    this._syncHud();
+    return true;
+  }
+
+  useLaunchPad(pad) {
+    const p = this.getLocalPlayer();
+    if (!p || !p.alive || !pad) return;
+    p.state = "skydiving";
+    this.input.crouch = false; this.input.prone = false; this.input.autoRun = false;
+    p.y += 3.2;
+    p.vy = 34;
+    this.launchTimer = 2.6;
+    this.launchVx = -Math.sin(pad.yaw) * 38;
+    this.launchVz = -Math.cos(pad.yaw) * 38;
+    this.camYaw = pad.yaw;
+    sound.playExplosion(12);
+    sound.playParachuteOpen();
+    this.vibrate(45);
+    this.particles.burst(pad.x, pad.y + 1.0, pad.z, 0x00f0ff, 14, 10, 6, 0.55, 1.4);
+    this.ui.flashStreak("🚀 MELONTAR DARI LAUNCH PAD ALBAB!");
   }
 
   setLobbyWeapon(weaponId) {
@@ -409,6 +533,8 @@ export class BattleRoyaleGame {
     this.fpWeaponGroup.visible = false;
     this.slideTimer = 0; this.slideCooldown = 0; this.moveVelX = 0; this.moveVelZ = 0;
     this.freeLookActive = false; this.freeLookYaw = 0; this.freeLookPitch = 0; this.holdBreath = false;
+    this.input.prone = false; this.input.crouch = false; this.input.autoRun = false;
+    this.uavTimer = 0; this.launchTimer = 0;
     if (this.lobbyStage) { this.scene.remove(this.lobbyStage); this.lobbyStage = null; }
     if (this.lobbyRig) { this.scene.remove(this.lobbyRig.root); this.lobbyRig = null; }
     if (this.plane) { this.scene.remove(this.plane.mesh); this.plane = null; }
@@ -535,11 +661,12 @@ export class BattleRoyaleGame {
     this.healState = { active: false, timer: 0, duration: 3.0 };
     this.skillState = { active: false, timer: 0, cooldown: 0, firstShotBoost: false };
 
+    this.matchCoins = 2000;
     this.combatants.set(this.localId, {
       id: this.localId, name: this.localName, skin: this.localSkin, isBot: false, isLocal: true,
       team: this.localId, isTeammate: false, alive: true, state: "playing", vehicleId: null,
       x: 0, y: sy, z: 4, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0,
-      tx: 0, ty: sy, tz: 4, tyaw: 0, hp: maxHp, maxHp, armor: 100, vestLv: 3, weaponId: "M4A1", crouch: false,
+      tx: 0, ty: sy, tz: 4, tyaw: 0, hp: maxHp, maxHp, ep: MAX_EP, armor: 100, vestLv: 3, weaponId: "M4A1", crouch: false, prone: false,
       activeSkill: "", skillTimer: 0, rig, kills: 0,
     });
 
@@ -589,6 +716,7 @@ export class BattleRoyaleGame {
 
     const myHero = this.getLocalHero();
     // Start with D-EAGLE (Slot 2) + KATANA ALBAB (Slot 3) so you can fight OR sprint immediately on touchdown!
+    this.matchCoins = 300;
     this.inventory = {
       slots: [
         null,
@@ -628,7 +756,7 @@ export class BattleRoyaleGame {
         x: this.planeData.sx, y: PLANE_ALTITUDE, z: this.planeData.sz,
         vx: 0, vy: 0, vz: 0, yaw: planeYaw, pitch: 0,
         tx: this.planeData.sx, ty: PLANE_ALTITUDE, tz: this.planeData.sz, tyaw: planeYaw,
-        hp: unitMaxHp, maxHp: unitMaxHp, armor: 0, vestLv: 0, weaponId: "DEAGLE", crouch: false,
+        hp: unitMaxHp, maxHp: unitMaxHp, ep: 60, armor: 0, vestLv: 0, weaponId: "DEAGLE", crouch: false, prone: false,
         activeSkill: "", skillTimer: 0,
         rig, jumpT: u.jumpT || 0.4,
         aiTimer: 0, aiFireCd: 0, aiStrafeDir: Math.random() > 0.5 ? 1 : -1,
@@ -648,10 +776,11 @@ export class BattleRoyaleGame {
     for (const sp of this.map.lootSpawns) {
       const roll = rng();
       let item;
-      if (roll < 0.42) item = { id: "l" + idCounter++, type: "weapon", weaponId: weaponPool[Math.floor(rng() * weaponPool.length)], x: sp.x, y: sp.y, z: sp.z };
-      else if (roll < 0.62) item = { id: "l" + idCounter++, type: "medkit", amount: 1, x: sp.x, y: sp.y, z: sp.z };
-      else if (roll < 0.74) item = { id: "l" + idCounter++, type: "vest", level: rng() < 0.48 ? 1 : rng() < 0.8 ? 2 : 3, x: sp.x, y: sp.y, z: sp.z };
-      else if (roll < 0.89) item = { id: "l" + idCounter++, type: "gloo", amount: 2, x: sp.x, y: sp.y, z: sp.z };
+      if (roll < 0.36) item = { id: "l" + idCounter++, type: "weapon", weaponId: weaponPool[Math.floor(rng() * weaponPool.length)], x: sp.x, y: sp.y, z: sp.z };
+      else if (roll < 0.52) item = { id: "l" + idCounter++, type: "ffcoin", amount: rng() < 0.35 ? 200 : 100, x: sp.x, y: sp.y, z: sp.z };
+      else if (roll < 0.67) item = { id: "l" + idCounter++, type: "medkit", amount: 1, x: sp.x, y: sp.y, z: sp.z };
+      else if (roll < 0.78) item = { id: "l" + idCounter++, type: "vest", level: rng() < 0.48 ? 1 : rng() < 0.8 ? 2 : 3, x: sp.x, y: sp.y, z: sp.z };
+      else if (roll < 0.90) item = { id: "l" + idCounter++, type: "gloo", amount: 2, x: sp.x, y: sp.y, z: sp.z };
       else if (roll < 0.95) item = { id: "l" + idCounter++, type: "grenade", amount: 2, x: sp.x, y: sp.y, z: sp.z };
       else item = { id: "l" + idCounter++, type: "smoke", amount: 2, x: sp.x, y: sp.y, z: sp.z };
       const meshObj = createLootMesh(item);
@@ -895,6 +1024,43 @@ export class BattleRoyaleGame {
     const p = this.getLocalPlayer();
     if (!p || !p.alive || p.state !== "playing") return null;
 
+    // 1. Free Fire Launch Pad (🚀)
+    for (const pad of this.map.launchPads) {
+      if (Math.hypot(pad.x - p.x, pad.z - p.z) < 3.9) {
+        if (manual) this.useLaunchPad(pad);
+        return { type: "launchpad", id: pad.id };
+      }
+    }
+
+    // 2. ALBAB Arsenal Vending Machine (🏪)
+    for (const vm of this.map.vendingMachines) {
+      if (Math.hypot(vm.x - p.x, vm.z - p.z) < 4.2) {
+        if (manual) this.ui.openVendingShop(this.matchCoins, this.isTrainingMode);
+        return { type: "vending", id: vm.id, name: vm.name };
+      }
+    }
+
+    // 3. Free Fire EP Mushrooms (🍄)
+    for (const m of this.map.mushrooms.values()) {
+      if (!m.eaten && Math.hypot(m.x - p.x, m.z - p.z) < 2.8) {
+        const autoEat = this.settings.autoLoot && (p.ep || 0) < MAX_EP;
+        if (manual || autoEat) {
+          const ate = this.map.eatMushroom(m.id);
+          if (ate) {
+            p.ep = Math.min(MAX_EP, (p.ep || 0) + ate.epGain);
+            sound.playHealComplete();
+            this.vibrate(15);
+            this.particles.burst(ate.x, ate.y + 0.5, ate.z, 0xffb800, 7, 3.5, 4, 0.45, 0.9);
+            this.ui.flashStreak(`🍄 JAMUR LV.${ate.lv}: +${ate.epGain} EP!`);
+            this._syncHud();
+          }
+          return null;
+        }
+        return { type: "mushroom", lv: m.lv, epGain: m.epGain };
+      }
+    }
+
+    // 4. Airdrop Crate
     for (const ad of this.airdrops.values()) {
       if (ad.landed && !ad.opened && Math.hypot(ad.x - p.x, ad.z - p.z) < 4.2) {
         if (manual) this._claimAirdrop(ad);
@@ -911,8 +1077,9 @@ export class BattleRoyaleGame {
 
     let shouldAuto = false;
     if (this.settings.autoLoot && !best.respawnable) {
-      if (best.type === "medkit" && this.inventory.medkits < 6) shouldAuto = true;
-      else if (best.type === "gloo" && this.inventory.glooCount < 6) shouldAuto = true;
+      if (best.type === "ffcoin") shouldAuto = true;
+      else if (best.type === "medkit" && this.inventory.medkits < 8) shouldAuto = true;
+      else if (best.type === "gloo" && this.inventory.glooCount < 8) shouldAuto = true;
       else if (best.type === "grenade" && this.inventory.grenades < 5) shouldAuto = true;
       else if (best.type === "smoke" && this.inventory.smokes < 5) shouldAuto = true;
       else if (best.type === "vest" && best.level > p.vestLv) shouldAuto = true;
@@ -974,14 +1141,16 @@ export class BattleRoyaleGame {
     this.lootItems.delete(lid);
     if (pid === this.localId) {
       sound.playPickup();
-      if (item.type === "medkit") this.inventory.medkits = Math.min(8, this.inventory.medkits + (item.amount || 1));
-      else if (item.type === "gloo") this.inventory.glooCount = Math.min(8, this.inventory.glooCount + (item.amount || 2));
+      if (item.type === "ffcoin") { this.matchCoins += item.amount || 100; }
+      else if (item.type === "medkit") this.inventory.medkits = Math.min(9, this.inventory.medkits + (item.amount || 1));
+      else if (item.type === "gloo") this.inventory.glooCount = Math.min(9, this.inventory.glooCount + (item.amount || 2));
       else if (item.type === "grenade") this.inventory.grenades = Math.min(6, this.inventory.grenades + (item.amount || 2));
       else if (item.type === "smoke") this.inventory.smokes = Math.min(6, this.inventory.smokes + (item.amount || 2));
       else if (item.type === "vest") { const lv = item.level || 1; p.vestLv = Math.max(p.vestLv, lv); p.armor = lv === 1 ? 45 : lv === 2 ? 75 : 100; }
       else if (item.type === "deathbox") {
-        this.inventory.medkits = Math.min(8, this.inventory.medkits + 1);
-        this.inventory.glooCount = Math.min(8, this.inventory.glooCount + 1);
+        this.matchCoins += 150;
+        this.inventory.medkits = Math.min(9, this.inventory.medkits + 1);
+        this.inventory.glooCount = Math.min(9, this.inventory.glooCount + 1);
         this.inventory.grenades = Math.min(6, this.inventory.grenades + 1);
         for (const s of this.inventory.slots) if (s && !WEAPONS[s.id].infiniteReserve) s.reserve += WEAPONS[s.id].magSize;
         if (item.weaponId && !WEAPONS[item.weaponId]?.isMelee && (!this.inventory.slots[0] || !this.inventory.slots[1])) this._equipPickedWeapon(item.weaponId);
@@ -1062,7 +1231,8 @@ export class BattleRoyaleGame {
     const hero = this.getLocalHero();
     const isRage = p.activeSkill === "crimson_rage";
     this.fireCooldown = w.fireRate * (isRage ? 0.78 : 1.0);
-    this.recoilPitch += w.recoil * (hero.id === 5 ? 0.8 : 1.0) * (this.input.ads ? (this.holdBreath ? 0.48 : 0.65) : 1.0);
+    const proneRecoil = p.prone ? 0.58 : 1.0;
+    this.recoilPitch += w.recoil * proneRecoil * (hero.id === 5 ? 0.8 : 1.0) * (this.input.ads ? (this.holdBreath ? 0.48 : 0.65) : 1.0);
     this.fpRecoilKick = Math.min(0.18, this.fpRecoilKick + (w.isSniper || w.shape === "sg" ? 0.14 : 0.055));
     this.spreadBloom = Math.min(0.05, this.spreadBloom + 0.0075);
     if (w.isSniper || w.shape === "sg") { this.screenShake = Math.max(this.screenShake, 0.14); this.vibrate(22); }
@@ -1143,6 +1313,24 @@ export class BattleRoyaleGame {
         const prev = hitTotals.get(hitVictim.id) || { dmg: 0, hs: false, pt: endPos };
         prev.dmg += dmg; if (isHead) prev.hs = true; prev.pt = endPos;
         hitTotals.set(hitVictim.id, prev);
+      } else if (worldRes.collider && worldRes.collider.isBarrel) {
+        const boom = this.map.damageBarrel(worldRes.collider.barrelId, w.damage * dmgMult);
+        this.particles.burst(endPos.x, endPos.y, endPos.z, 0xff5500, 5, 5, 14, 0.25, 0.8);
+        if (boom) {
+          this._spawnExplosionFX(boom.x, boom.y, boom.z);
+          this.ui.flashStreak("💥 BAREL MELEDAK!");
+          if (this.isAuthority) {
+            for (const c of this.combatants.values()) {
+              if (!c.alive || c.state === "in_plane") continue;
+              const d = Math.hypot(c.x - boom.x, c.z - boom.z);
+              if (d < 12.5) this._applyDamageAuthority(this.localId, c.id, Math.round(180 * (1 - d / 13.5)), false, "BAREL");
+            }
+            for (const [gid, gw] of [...this.map.glooWalls.entries()]) {
+              const cx = (gw.collider.minX + gw.collider.maxX) / 2, cz = (gw.collider.minZ + gw.collider.maxZ) / 2;
+              if (Math.hypot(cx - boom.x, cz - boom.z) < 11 && this.map.damageGlooWall(gid, 400)) sound.playGlooShatter();
+            }
+          }
+        }
       } else if (worldRes.collider && worldRes.collider.isGloo) {
         const gId = worldRes.collider.glooId;
         const broke = this.map.damageGlooWall(gId, w.damage * dmgMult);
@@ -1666,12 +1854,27 @@ export class BattleRoyaleGame {
     this.screenShake = Math.max(0, this.screenShake - dt * 1.6);
     if (this.damageArc.timer > 0) this.damageArc.timer = Math.max(0, this.damageArc.timer - dt);
 
+    if (this.uavTimer > 0) this.uavTimer = Math.max(0, this.uavTimer - dt);
+
+    // Free Fire EP -> HP Auto-Conversion (+3 HP/sec when EP > 0 and HP < Max!)
+    if (p.state === "playing" && (p.ep || 0) > 0 && p.hp < p.maxHp) {
+      this.epRegenAcc += dt;
+      if (this.epRegenAcc >= 1.0) {
+        this.epRegenAcc = 0;
+        const conv = Math.min(3, p.ep, p.maxHp - p.hp);
+        p.ep -= conv;
+        p.hp = Math.min(p.maxHp, p.hp + conv);
+      }
+    }
+
     let fwd = 0, right = 0;
     if (this.keys["KeyW"] || this.keys["ArrowUp"]) fwd += 1;
     if (this.keys["KeyS"] || this.keys["ArrowDown"]) fwd -= 1;
     if (this.keys["KeyD"] || this.keys["ArrowRight"]) right += 1;
     if (this.keys["KeyA"] || this.keys["ArrowLeft"]) right -= 1;
     fwd += -this.input.moveZ; right += this.input.moveX;
+    if (fwd < -0.25) this.input.autoRun = false;
+    if (this.input.autoRun && fwd < 0.85) fwd = 1.0;
     const mag = Math.hypot(fwd, right);
     if (mag > 1) { fwd /= mag; right /= mag; }
 
@@ -1717,12 +1920,20 @@ export class BattleRoyaleGame {
 
     const groundY = getTerrainHeight(p.x, p.z);
     if (p.state === "skydiving") {
-      const divingHard = fwd > 0.35 || this.input.diveFast;
-      p.vx = moveWorldX * (divingHard ? 22 : 14.5); p.vz = moveWorldZ * (divingHard ? 22 : 14.5);
-      p.vy = divingHard ? -38 : -20;
-      p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; p.yaw = this.camYaw;
-      if (p.y - groundY <= AUTO_CHUTE_AGL) {
-        p.state = "parachuting"; this.input.diveFast = false;
+      if (this.launchTimer > 0) {
+        this.launchTimer = Math.max(0, this.launchTimer - dt);
+        p.vy -= 18 * dt;
+        p.vx = this.launchVx + moveWorldX * 8;
+        p.vz = this.launchVz + moveWorldZ * 8;
+        p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; p.yaw = this.camYaw;
+      } else {
+        const divingHard = fwd > 0.35 || this.input.diveFast;
+        p.vx = moveWorldX * (divingHard ? 24 : 15.5); p.vz = moveWorldZ * (divingHard ? 24 : 15.5);
+        p.vy = divingHard ? -38 : -20;
+        p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; p.yaw = this.camYaw;
+      }
+      if (p.vy < 0 && p.y - groundY <= AUTO_CHUTE_AGL) {
+        p.state = "parachuting"; this.input.diveFast = false; this.launchTimer = 0;
         sound.playParachuteOpen(); this.vibrate(35);
         this.ui.flashStreak("🪂 PARASUT ALBAB TERBUKA!");
       }
@@ -1753,8 +1964,9 @@ export class BattleRoyaleGame {
       }
     }
 
-    p.crouch = this.input.crouch || sliding;
-    const targetCrouchBlend = sliding ? 1.25 : this.input.crouch ? 1.0 : 0.0;
+    p.prone = this.input.prone && !sliding;
+    p.crouch = this.input.crouch || sliding || p.prone;
+    const targetCrouchBlend = p.prone ? 2.35 : sliding ? 1.25 : this.input.crouch ? 1.0 : 0.0;
     this.crouchBlend += (targetCrouchBlend - this.crouchBlend) * Math.min(1, dt * 13);
 
     const hero = this.getLocalHero();
@@ -1765,9 +1977,9 @@ export class BattleRoyaleGame {
     else if (p.activeSkill === "aura_albab") speedMult *= 1.18;
     else if (p.activeSkill === "cyber_dome") speedMult *= 1.12;
 
-    const isSprinting = (this.keys["ShiftLeft"] || this.keys["ShiftRight"] || this.input.sprint) && fwd > 0.3 && !this.input.crouch && !this.input.ads && !sliding;
+    const isSprinting = (this.keys["ShiftLeft"] || this.keys["ShiftRight"] || this.input.sprint || this.input.autoRun) && fwd > 0.3 && !this.input.crouch && !p.prone && !this.input.ads && !sliding;
     this.lastIsSprinting = isSprinting;
-    let desiredSpeed = (this.input.crouch ? 4.0 : this.input.ads ? 4.6 : isSprinting ? 9.8 : 7.1) * speedMult;
+    let desiredSpeed = (p.prone ? 2.4 : this.input.crouch ? 4.0 : this.input.ads ? 4.6 : isSprinting ? 10.2 : 7.3) * speedMult;
     if (this.healState.active) desiredSpeed = 2.8;
 
     const prevGround = getTerrainHeight(p.x, p.z);
@@ -1802,6 +2014,7 @@ export class BattleRoyaleGame {
         p.vy = p.activeSkill === "viper_dash" ? 10.4 : (sliding ? 8.6 : 8.1);
         this.slideTimer = 0; // slide-jump cancel!
         this.input.crouch = false;
+        this.input.prone = false;
         this.input.jump = false;
       }
     } else {
@@ -1835,10 +2048,10 @@ export class BattleRoyaleGame {
       }
     }
 
-    this.map.resolvePlayerCollisions(p, 0.48, p.crouch ? 1.2 : 1.75);
+    this.map.resolvePlayerCollisions(p, 0.48, p.prone ? 0.65 : p.crouch ? 1.2 : 1.75);
     p.yaw = this.camYaw; p.pitch = this.camPitch;
     p.rig.root.position.set(p.x, p.y, p.z); p.rig.root.rotation.y = p.yaw;
-    p.rig.updateAnim(dt, horizSpd, "playing", p.crouch, p.armor, p.pitch, !onGround, { sliding, strafe: right, landDip: this.landDip });
+    p.rig.updateAnim(dt, horizSpd, "playing", p.crouch, p.armor, p.pitch, !onGround, { sliding, prone: p.prone, strafe: right, landDip: this.landDip });
 
     if (this.reloadState.active) {
       this.reloadState.timer -= dt;
@@ -2189,11 +2402,23 @@ export class BattleRoyaleGame {
       const [tx, tz] = toM(c.x, c.z); ctx.fillStyle = "#00e5ff"; ctx.beginPath(); ctx.arc(tx, tz, isFull ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
     }
 
+    // Vending Machines (🏪 gold diamonds) & Launch Pads (🚀 cyan dots) on map!
+    for (const vm of this.map.vendingMachines) {
+      const [vx, vz] = toM(vm.x, vm.z), r = isFull ? 4.5 : 2.6;
+      ctx.fillStyle = "#ffb800"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(vx, vz - r); ctx.lineTo(vx + r, vz); ctx.lineTo(vx, vz + r); ctx.lineTo(vx - r, vz); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    for (const pad of this.map.launchPads) {
+      const [lx, lz] = toM(pad.x, pad.z);
+      ctx.fillStyle = "#22d3ee"; ctx.beginPath(); ctx.arc(lx, lz, isFull ? 4 : 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+
     const lp = this.getLocalPlayer();
-    if (lp && lp.activeSkill === "phantom_scan") {
+    if (lp && (lp.activeSkill === "phantom_scan" || this.uavTimer > 0)) {
+      const scanRange = this.uavTimer > 0 ? 320 : 145;
       for (const c of this.combatants.values()) {
         if (!c.alive || c.id === lp.id || this.isFriendly(lp, c)) continue;
-        if (Math.hypot(c.x - lp.x, c.z - lp.z) <= 125) {
+        if (Math.hypot(c.x - lp.x, c.z - lp.z) <= scanRange) {
           const [ex, ez] = toM(c.x, c.z); ctx.fillStyle = "#ff253a"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.arc(ex, ez, isFull ? 5.5 : 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
@@ -2222,7 +2447,8 @@ export class BattleRoyaleGame {
 
     this.ui.updateHud({
       alive: this.getAliveCount(), isTraining: this.isTrainingMode, kills: this.stats.kills, fps: this.currentFps,
-      hp: Math.round(p.hp), maxHp: p.maxHp, armor: Math.round(p.armor), vestLv: p.vestLv,
+      hp: Math.round(p.hp), maxHp: p.maxHp, ep: Math.round(p.ep || 0), maxEp: MAX_EP,
+      armor: Math.round(p.armor), vestLv: p.vestLv, matchCoins: this.matchCoins,
       state: p.state, agl, vSpeedKmh: Math.round(Math.abs(p.vy) * 3.6),
       poiName, compassDeg: deg,
       zonePhase: this.zone.phase + 1, zoneTimer: Math.max(0, Math.ceil(this.zone.timer)),
@@ -2231,7 +2457,8 @@ export class BattleRoyaleGame {
       inventory: this.inventory, reloadState: this.reloadState, healState: this.healState,
       skillState: this.skillState, hero: this.getLocalHero(),
       spreadBloom: this.spreadBloom, ads: this.input.ads,
-      zoomLevel: this.zoomLevel, sliding: this.slideTimer > 0, sprinting: this.lastIsSprinting,
+      zoomLevel: this.zoomLevel, sliding: this.slideTimer > 0, prone: !!p.prone,
+      sprinting: this.lastIsSprinting, autoRun: this.input.autoRun, uavTimer: Math.ceil(this.uavTimer),
       freeLookActive: this.freeLookActive, cameraView: this.settings.cameraView || "tpp",
     });
   }

@@ -1,29 +1,31 @@
-// ALBAB FIRE ZONE v5.0 — Complete Pro Configuration: Custom HUD, Multi-Tele Zoom, 4 Camera Views, Joystick Pro, Gyroscope, 12 Weapons, 6 Heroes
+// ALBAB FIRE ZONE v7.0 — FREE FIRE MAX EDITION Config: 760m 14-POI Expanded Island, Drag Shot, Vending Arsenal, EP/Mushrooms, Launch Pads, Prone, Custom HUD
 
 export const GAME_TITLE = "ALBAB FIRE ZONE";
-export const MAP_RADIUS = 235;
-export const PLANE_ALTITUDE = 138;
-export const AUTO_CHUTE_AGL = 32;
+export const MAP_RADIUS = 380;
+export const PLANE_ALTITUDE = 158;
+export const AUTO_CHUTE_AGL = 34;
 export const BASE_MAX_HP = 200;
+export const MAX_EP = 200;
 
 export const DEFAULT_SETTINGS = {
   quality: "high",           // 'low' | 'medium' | 'high'
   fpsLimit: 60,              // 30 | 60 | 0
   showFps: true,
-  fov: 65,
+  fov: 66,
   cameraView: "tpp",         // 'tpp' | 'tpp_close' | 'fpp' | 'crosshair'
   autoFullscreen: false,
   lockLandscape: true,
   sensGeneral: 100,
   sensAds: 85,
   sensSniper: 65,
+  dragShotSens: 120,         // 50..200 (%) Free Fire Drag-Headshot vertical pull sensitivity!
   aimAssist: "medium",       // 'off' | 'medium' | 'high'
   gyroscope: "off",          // 'off' | 'ads' | 'always'
   gyroSens: 100,
   invertY: false,
   autoLoot: true,
   leftFireMode: "always",    // 'always' | 'ads' | 'off'
-  joystickMode: "fixed",     // 'fixed' | 'floating'
+  joystickMode: "fixed",     // 'fixed' | 'floating' | 'semidrag'
   joystickScale: 100,        // 70..150
   joystickOpacity: 90,       // 25..100
   joystickDeadzone: 12,      // 5..30 (%)
@@ -55,26 +57,39 @@ export const SCOPE_LEVELS = {
 export const SCOPE_ORDER = ["1x", "2x", "4x", "8x"];
 
 export const DEFAULT_HUD_LAYOUT = {
-  joy:       { x: 11, y: 78, scale: 100, opacity: 90, label: "Joystick" },
-  gloo:      { x: 24, y: 78, scale: 100, opacity: 92, label: "Gloo Wall" },
-  medkit:    { x: 24, y: 61, scale: 100, opacity: 92, label: "Medkit" },
-  fireRight: { x: 91, y: 74, scale: 100, opacity: 92, label: "Tembak Kanan" },
-  fireLeft:  { x: 8,  y: 52, scale: 100, opacity: 88, label: "Tembak Kiri" },
-  ads:       { x: 91, y: 52, scale: 100, opacity: 88, label: "Tele / Bidik" },
-  zoomCycle: { x: 91, y: 36, scale: 100, opacity: 90, label: "Zoom 2x/4x/8x" },
-  jump:      { x: 80, y: 63, scale: 100, opacity: 88, label: "Lompat" },
-  crouch:    { x: 80, y: 79, scale: 100, opacity: 88, label: "Jongkok / Slide" },
-  reload:    { x: 80, y: 47, scale: 100, opacity: 88, label: "Reload" },
-  freelook:  { x: 80, y: 31, scale: 100, opacity: 85, label: "360° Mata" },
+  joy:        { x: 11, y: 76, scale: 100, opacity: 90, label: "Joystick" },
+  sprint:     { x: 11, y: 51, scale: 100, opacity: 90, label: "Lari Auto" },
+  gloo:       { x: 24, y: 79, scale: 100, opacity: 92, label: "Gloo Wall" },
+  medkit:     { x: 24, y: 62, scale: 100, opacity: 92, label: "Medkit" },
+  fireRight:  { x: 90, y: 72, scale: 105, opacity: 94, label: "Drag Fire" },
+  dragShot:   { x: 90, y: 51, scale: 100, opacity: 92, label: "Drag HS" },
+  fireLeft:   { x: 8,  y: 35, scale: 100, opacity: 88, label: "Tembak Kiri" },
+  ads:        { x: 78, y: 45, scale: 100, opacity: 90, label: "Tele / Scope" },
+  zoomCycle:  { x: 91, y: 34, scale: 100, opacity: 90, label: "Zoom 2x/8x" },
+  jump:       { x: 79, y: 60, scale: 100, opacity: 88, label: "Lompat" },
+  crouch:     { x: 79, y: 75, scale: 100, opacity: 88, label: "Jongkok/Slide" },
+  prone:      { x: 70, y: 84, scale: 100, opacity: 88, label: "Tiarap" },
+  reload:     { x: 70, y: 67, scale: 100, opacity: 88, label: "Reload" },
+  quickSwap:  { x: 70, y: 52, scale: 100, opacity: 90, label: "Ganti Cepat" },
+  freelook:   { x: 80, y: 29, scale: 100, opacity: 85, label: "360° Mata" },
 };
 
+export const VENDING_ITEMS = [
+  { id: "gloo3",  name: "Gloo Wall x3",       icon: "🧊", cost: 200, desc: "3x Dinding Es pelindung instan" },
+  { id: "med2",   name: "Super Medkit x2",    icon: "➕", cost: 150, desc: "2x Medkit + 100 EP instan" },
+  { id: "vest3",  name: "Vest Lv.3 + Helm",   icon: "🛡️", cost: 300, desc: "Armor penuh 100 + reduksi headshot" },
+  { id: "uav",    name: "UAV Radar Drone",    icon: "📡", cost: 250, desc: "Scan semua musuh di Peta 12 detik!" },
+  { id: "groza",  name: "GROZA ★ Mythic",     icon: "🔥", cost: 450, desc: "Senjata AR terkuat + 140 peluru" },
+  { id: "awm",    name: "AWM ★ Sniper 8x",    icon: "🎯", cost: 450, desc: "Sniper 1-hit headshot + 25 peluru" },
+];
+
 export const OPENING_TIPS = [
-  "Tips: Gunakan tombol Custom HUD (🎛️) untuk geser posisi Joystick & semua tombol sesuka hati!",
-  "Tips: Tekan tombol 👁️ di HUD untuk ganti tampilan TPP, FPP, atau Crosshair Only!",
-  "Tips: Saat berlari cepat lalu tekan Jongkok, karakter akan melakukan Tactical Slide!",
-  "Tips: Saat membidik (🎯), tekan tombol 2x / 4x / 8x untuk Tele Zoom & jarak rangefinder!",
-  "Tips: Pegang KATANA ALBAB [Slot 3] untuk lari 15% lebih cepat saat rotasi zona!",
-  "Tips: Tahan ikon 👁️ Mata (360° Free-Look) saat berlari untuk memantau musuh di belakang!",
+  "Tips: Tarik tombol 🔥 DRAG FIRE ke atas saat menembak untuk DRAG HEADSHOT ala Free Fire!",
+  "Tips: Jelajahi 14 Area Perang di Pulau ALBAB seluas 760m — termasuk Observatory, Shipyard & Mars Electric!",
+  "Tips: Makan Jamur 🍄 untuk isi Bar EP Kuning agar HP pulih otomatis saat bertempur!",
+  "Tips: Gunakan Koin Perang 🪙 di Vending Machine 🏪 untuk beli GROZA, AWM, Gloo Wall & UAV Drone!",
+  "Tips: Temukan Launch Pad 🚀 untuk melontar jauh melintasi pulau & sergap musuh dari udara!",
+  "Tips: Tembak Barel Merah 🛢️ di dekat musuh untuk ledakan berantai 180 damage!",
 ];
 
 export const WEAPON_SKINS = [
@@ -269,22 +284,28 @@ export const WEAPONS = {
 };
 
 export const POIS = [
-  { name: "ALBAB PEAK", x: 0, z: 0, r: 44 },
-  { name: "CLOCK TOWER", x: -80, z: -42, r: 38 },
-  { name: "FACTORY", x: 88, z: 48, r: 42 },
-  { name: "POCHINOK", x: -58, z: 84, r: 36 },
-  { name: "MILL", x: 76, z: -78, r: 36 },
-  { name: "ALBAB HARBOR", x: -116, z: 34, r: 34 },
-  { name: "BIMA SAKTI", x: 22, z: -94, r: 34 },
-  { name: "KATULISTIWA", x: 18, z: 104, r: 34 },
+  { name: "ALBAB PEAK",       x: 0,    z: 0,    r: 52 },
+  { name: "CLOCK TOWER",      x: -128, z: -74,  r: 46 },
+  { name: "FACTORY",          x: 146,  z: 82,   r: 48 },
+  { name: "POCHINOK",         x: -96,  z: 138,  r: 44 },
+  { name: "MILL",             x: 130,  z: -130, r: 44 },
+  { name: "ALBAB HARBOR",     x: -202, z: 58,   r: 44 },
+  { name: "BIMA SAKTI",       x: 38,   z: -158, r: 44 },
+  { name: "KATULISTIWA",      x: 34,   z: 175,  r: 44 },
+  { name: "OBSERVATORY",      x: -222, z: -134, r: 44 },
+  { name: "SHIPYARD",         x: 12,   z: -258, r: 48 },
+  { name: "MARS ELECTRIC",    x: 152,  z: 226,  r: 46 },
+  { name: "RIM NAM VILLAGE",  x: -186, z: 196,  r: 44 },
+  { name: "CAPE TOWN",        x: 256,  z: -22,  r: 46 },
+  { name: "GRAVEYARD",        x: -242, z: -14,  r: 42 },
 ];
 
 export const ZONE_PHASES = [
-  { wait: 28, shrink: 28, targetRadius: 152, dps: 3 },
-  { wait: 22, shrink: 26, targetRadius: 94, dps: 6 },
-  { wait: 18, shrink: 24, targetRadius: 48, dps: 11 },
-  { wait: 15, shrink: 22, targetRadius: 18, dps: 18 },
-  { wait: 12, shrink: 20, targetRadius: 0, dps: 28 },
+  { wait: 34, shrink: 32, targetRadius: 240, dps: 3 },
+  { wait: 26, shrink: 28, targetRadius: 145, dps: 6 },
+  { wait: 22, shrink: 26, targetRadius: 76,  dps: 11 },
+  { wait: 16, shrink: 22, targetRadius: 28,  dps: 18 },
+  { wait: 12, shrink: 20, targetRadius: 0,   dps: 28 },
 ];
 
 export const BOT_NAMES = [

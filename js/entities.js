@@ -233,6 +233,17 @@ export function createCharacterRig(skinId = 0, name = "", showLabel = false, isB
   maskJaw.position.set(0, -0.09, -0.15);
   headPivot.add(skull, helmetDome, helmetBrim, visor, maskJaw);
 
+  // Tactical Backpack Lv.3 (Free Fire Style Combat Pack) on Hero Back
+  const packGroup = new THREE.Group();
+  const packMain = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.18), secondaryMat);
+  packMain.position.set(0, 0.34, 0.25);
+  const packTrim = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.2), accentMat);
+  packTrim.position.set(0, 0.46, 0.25);
+  const packPouch = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.08), bootMat);
+  packPouch.position.set(0, 0.22, 0.35);
+  packGroup.add(packMain, packTrim, packPouch);
+  torsoPivot.add(packGroup);
+
   // Hero Signature Accessories
   if (skin.accessory === "cape") {
     const crest = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 4), accentMat);
@@ -511,17 +522,30 @@ export function createCharacterRig(skinId = 0, name = "", showLabel = false, isB
       const damp = Math.min(1, dt * 14);
       const lerpTo = (cur, tgt) => cur + (tgt - cur) * damp;
       const sliding = !!(extras && extras.sliding);
+      const prone = !!(extras && extras.prone);
       const strafe = extras && extras.strafe ? extras.strafe : 0;
       const landDip = extras && extras.landDip ? extras.landDip : 0;
       const tNow = performance.now() * 0.0025;
       const breath = Math.sin(tNow + this.animPhase) * 0.018;
       headPivot.rotation.set(
-        lerpTo(headPivot.rotation.x, Math.max(-0.48, Math.min(0.48, -pitch * 0.55))),
+        lerpTo(headPivot.rotation.x, prone ? 1.05 : Math.max(-0.48, Math.min(0.48, -pitch * 0.55))),
         lerpTo(headPivot.rotation.y, speed < 0.2 ? Math.sin(tNow * 0.6) * 0.14 : -strafe * 0.18),
         0
       );
 
-      if (sliding) {
+      if (prone) {
+        // Free Fire Prone / Tiarap Posture with Belly-Crawl Leg Motion!
+        const crawl = speed > 0.25 ? Math.sin(tNow * 7.5) * 0.35 : 0;
+        hipsPivot.position.y = lerpTo(hipsPivot.position.y, 0.26);
+        hipsPivot.rotation.x = lerpTo(hipsPivot.rotation.x, -1.48);
+        hipsPivot.rotation.z = lerpTo(hipsPivot.rotation.z, crawl * 0.18);
+        torsoPivot.rotation.x = lerpTo(torsoPivot.rotation.x, 0.22);
+        torsoPivot.rotation.y = lerpTo(torsoPivot.rotation.y, 0);
+        leftLeg.hip.rotation.x = lerpTo(leftLeg.hip.rotation.x, -0.15 + crawl);
+        leftLeg.knee.rotation.x = lerpTo(leftLeg.knee.rotation.x, -0.25 - Math.abs(crawl) * 0.6);
+        rightLeg.hip.rotation.x = lerpTo(rightLeg.hip.rotation.x, -0.15 - crawl);
+        rightLeg.knee.rotation.x = lerpTo(rightLeg.knee.rotation.x, -0.25 - Math.abs(crawl) * 0.6);
+      } else if (sliding) {
         // Dynamic Tactical Slide Pose: low lean-back, front leg extended, rear knee tucked
         hipsPivot.position.y = lerpTo(hipsPivot.position.y, 0.44);
         hipsPivot.rotation.x = lerpTo(hipsPivot.rotation.x, 0.62);
@@ -778,6 +802,11 @@ export function createLootMesh(item) {
     color = 0x2ee568;
     itemMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.56), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25 }));
     itemMesh.position.y = 0.45;
+  } else if (item.type === "ffcoin") {
+    color = 0xffd700;
+    itemMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.1, 14), new THREE.MeshStandardMaterial({ color, emissive: 0xb45309, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.2 }));
+    itemMesh.rotation.z = Math.PI / 2;
+    itemMesh.position.y = 0.5;
   } else if (item.type === "vest") {
     color = 0x38bdf8;
     itemMesh = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.62, 0.32), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25, metalness: 0.5 }));

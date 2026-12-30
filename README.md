@@ -1,8 +1,8 @@
-# 🔥 ALBAB FIRE ZONE (v6.0 — ULTRA HD & War Audio Edition)
+# 🔥 ALBAB FIRE ZONE (v7.0 — FREE FIRE MAX Edition)
 
-**ALBAB FIRE ZONE** adalah game **3D Battle Royale Multiplayer Online** bergaya Free Fire dengan grafis **Ultra HD 3D** (`antialias`, `ACESFilmicToneMapping`, anisotropic filtering, pencahayaan sinematik & panggung perang lobi), **Musik Perang Epik di Lobi & Pertempuran**, tombol besar **Gloo Wall & Medkit**, **Custom HUD Drag & Drop** berbasis Pointer Capture + tombol geser presisi, **Multi-Tele Scope 1.5x/2x/4x/8x**, **4 Mode Kamera (TPP/Bahu/FPP/Crosshair Only)**, **Tactical Slide**, **360° Free-Look**, dan **Gyroscope HP**.
+**ALBAB FIRE ZONE** adalah game **3D Battle Royale Multiplayer Online** bergaya **Free Fire MAX terbaru** dengan pulau perang raksasa **760m × 760m (14 Area Perang / POI)**, **Tombol Drag Fire & Drag Headshot**, **Joystick 3-Mode + Auto-Sprint Lock**, **Bar EP + Jamur (`🍄`)**, **Vending Machine Arsenal (`🏪`) + Koin Perang**, **Launch Pad / Ketapel Lontar (`🚀`)**, **Barel Merah Meledak (`🛢️`)**, **Tiarap/Prone (`🛌`)**, **Quick Weapon Switch (`🔁`)**, **Tombol Gloo Wall & Medkit Besar**, **Custom HUD Drag & Drop**, **Tele Scope 1.5x–8x**, **4 Mode Kamera (TPP/Bahu/FPP/Crosshair Only)**, **Musik Perang Epik**, dan grafis **Ultra HD 3D**.
 
-🔗 **Main Online Langsung:** https://mbangyie.github.io/firezone-br/?v=6
+🔗 **Main Online Langsung:** https://mbangyie.github.io/firezone-br/?v=7
 
 ---
 

@@ -54,7 +54,7 @@
       </button>
     </div>
 
-    <div class="opening-footer">ALBAB FIRE ZONE v6.0 • ULTRA HD EDITION • PLAY STORE READY</div>
+    <div class="opening-footer">ALBAB FIRE ZONE v7.0 • FREE FIRE MAX EDITION • 14 POI 760m</div>
   </div>
 
   <!-- ==================== MULTI-LEVEL TELE SCOPE & VIGNETTES ==================== -->
@@ -199,8 +199,8 @@
             <div><strong>TRAINING</strong><small>12 Senjata</small></div>
           </button>
           <div class="bot-mini-picker">
-            <label>🤖 Bot: <strong id="label-bots-home">11</strong></label>
-            <input id="slider-bots-home" type="range" min="3" max="15" value="11" />
+            <label>🤖 Bot: <strong id="label-bots-home">15</strong></label>
+            <input id="slider-bots-home" type="range" min="3" max="23" value="15" />
           </div>
         </div>
 
@@ -336,6 +336,10 @@
           <input type="range" id="set-gyro-sens" min="30" max="200" value="100" />
         </div>
         <div class="s-slider-row">
+          <div class="s-sl-head"><strong>Sensitivitas Drag Shot (Tarik Headshot)</strong><span id="val-drag-sens">120%</span></div>
+          <input type="range" id="set-drag-sens" min="50" max="200" value="120" />
+        </div>
+        <div class="s-slider-row">
           <div class="s-sl-head"><strong>Sensitivitas Umum</strong><span id="val-sens-gen">100%</span></div>
           <input type="range" id="set-sens-gen" min="25" max="200" value="100" />
         </div>
@@ -362,10 +366,11 @@
           <button id="btn-open-hud-editor" class="btn-gold hud-edit-launch">ATUR HUD</button>
         </div>
         <div class="s-row">
-          <div><strong>Mode Joystick</strong><small>Tetap di posisi atau Melayang mengikuti sentuhan jari kiri</small></div>
+          <div><strong>Mode Joystick</strong><small>Tetap, Melayang (Floating), atau Semi-Drag mengikuti ibu jari</small></div>
           <div class="seg-group" id="set-joy-mode">
             <button class="sg-btn active" data-val="fixed">TETAP</button>
             <button class="sg-btn" data-val="floating">MELAYANG</button>
+            <button class="sg-btn" data-val="semidrag">SEMI-DRAG</button>
           </div>
         </div>
         <div class="s-slider-row">
@@ -528,8 +533,8 @@
               <button id="btn-mode-squad" class="seg-btn">🛡️ SQUAD (1 Tim vs Bot)</button>
             </div>
             <div class="bot-setting-row">
-              <label>Bot AI: <strong id="label-bots-room">10</strong></label>
-              <input id="slider-bots-room" type="range" min="0" max="15" value="10" />
+              <label>Bot AI: <strong id="label-bots-room">15</strong></label>
+              <input id="slider-bots-room" type="range" min="0" max="23" value="15" />
             </div>
           </div>
           <div id="client-wait-box" class="wait-box hidden">Menunggu <strong>HOST</strong> memulai pertandingan...</div>
@@ -590,9 +595,25 @@
       </div>
       <canvas id="fullmap-canvas" width="420" height="420"></canvas>
       <div class="map-legend">
-        <span>🟡 Kamu</span><span>🔵 Zona Biru</span><span>⚪ Zona Aman</span><span>📦 Airdrop</span><span>🚗 Buggy</span><span>🔴 Musuh</span>
+        <span>🟡 Kamu</span><span>🔵 Zona</span><span>🏪 Arsenal</span><span>🚀 Lontar</span><span>📦 Airdrop</span><span>🚗 Buggy</span><span>🔴 Musuh</span>
       </div>
       <button id="btn-close-fullmap-bottom" class="btn-gold full" style="margin-top:8px;padding:9px 14px;">✕ TUTUP PETA &amp; KEMBALI BERTEMPUR</button>
+    </div>
+  </div>
+
+  <!-- ==================== ALBAB ARSENAL VENDING MACHINE MODAL (IN-MATCH SHOP!) ==================== -->
+  <div id="vending-modal" class="modal hidden">
+    <div class="modal-card compact">
+      <div class="modal-header">
+        <h2>🏪 ARSENAL VENDING ALBAB</h2>
+        <button id="btn-close-vending" class="map-close-top">✕ TUTUP</button>
+      </div>
+      <div class="wallet-strip">
+        <span>🪙 Koin Perang: <strong id="vending-coins">300</strong></span>
+        <small>Kumpulkan 🪙 di map atau kalahkan musuh!</small>
+      </div>
+      <div id="vending-item-list" class="missions-list"></div>
+      <button id="btn-close-vending-bottom" class="btn-gold full" style="margin-top:10px;">✕ KEMBALI KE PERTEMPURAN</button>
     </div>
   </div>
 
@@ -610,6 +631,7 @@
       <div class="compact-stats">
         <div class="cstat"><small id="hud-alive-lbl">HIDUP</small><strong id="hud-alive">16</strong></div>
         <div class="cstat kills"><small>KILL</small><strong id="hud-kills">0</strong></div>
+        <div class="cstat coins"><small>KOIN</small><strong id="hud-ff-coins">300</strong></div>
         <div id="hud-fps-pill" class="fps-pill">60 FPS</div>
       </div>
     </div>
@@ -726,6 +748,11 @@
           <span class="bar-num" id="hud-armor-val">0</span>
         </div>
         <div class="bar-row">
+          <span class="bar-tag ep-lbl">EP</span>
+          <div class="bar-track ep-track"><div id="hud-ep-fill" style="width:30%"></div></div>
+          <span class="bar-num ep-num" id="hud-ep-val">60</span>
+        </div>
+        <div class="bar-row">
           <span class="bar-tag hp-lbl">HP</span>
           <div class="bar-track hp-track"><div id="hud-hp-fill" style="width:100%"></div></div>
           <span class="bar-num"><span id="hud-hp-val">200</span></span>
@@ -745,23 +772,27 @@
       </div>
     </div>
 
-    <!-- ERGONOMIC MOBILE TOUCH CONTROLS (CUSTOMIZABLE POSITIONS + DEDICATED GLOO WALL & MEDKIT + FLOATING JOYSTICK!) -->
+    <!-- ERGONOMIC FREE FIRE MAX MOBILE TOUCH CONTROLS (DRAG FIRE, DRAG HS, SPRINT LOCK, PRONE, QUICK SWAP, GLOO & MEDKIT!) -->
     <div id="touch-controls" class="hidden">
       <div id="touch-joy-zone"></div>
       <div id="touch-joy-base" class="hud-draggable" data-hud-key="joy">
-        <div id="joy-sprint-lock" class="joy-sprint-lock hidden">⚡</div>
+        <div id="joy-sprint-lock" class="joy-sprint-lock hidden">🔒</div>
         <div id="touch-joy-knob"></div>
       </div>
       <div id="touch-look-zone"></div>
+      <button id="touch-sprint" class="touch-btn small-btn sprint-btn hud-draggable" data-hud-key="sprint">🏃</button>
       <button id="touch-gloo" class="touch-btn tactic-btn gloo-btn hud-draggable" data-hud-key="gloo">🧊<span id="touch-gloo-cnt" class="tbtn-badge">3</span></button>
       <button id="touch-medkit" class="touch-btn tactic-btn med-btn hud-draggable" data-hud-key="medkit">➕<span id="touch-medkit-cnt" class="tbtn-badge">2</span></button>
       <button id="touch-fire-left" class="touch-btn fire-btn left-fire hud-draggable" data-hud-key="fireLeft">🔥</button>
-      <button id="touch-fire-right" class="touch-btn fire-btn main-fire hud-draggable" data-hud-key="fireRight">🔥</button>
+      <button id="touch-fire-right" class="touch-btn fire-btn main-fire hud-draggable" data-hud-key="fireRight">🔥<span class="drag-up-hint">▲</span></button>
+      <button id="touch-drag-shot" class="touch-btn drag-btn hud-draggable" data-hud-key="dragShot">⚡<small>DRAG</small></button>
       <button id="touch-ads" class="touch-btn small-btn ads-btn hud-draggable" data-hud-key="ads">🎯</button>
       <button id="touch-zoom-cycle" class="touch-btn small-btn zoom-btn hud-draggable" data-hud-key="zoomCycle">2x</button>
       <button id="touch-jump" class="touch-btn small-btn jump-btn hud-draggable" data-hud-key="jump">⬆️</button>
       <button id="touch-crouch" class="touch-btn small-btn crouch-btn hud-draggable" data-hud-key="crouch">⬇️</button>
+      <button id="touch-prone" class="touch-btn small-btn prone-btn hud-draggable" data-hud-key="prone">🛌</button>
       <button id="touch-reload" class="touch-btn small-btn reload-btn hud-draggable" data-hud-key="reload">🔄</button>
+      <button id="touch-quick-swap" class="touch-btn small-btn swap-btn hud-draggable" data-hud-key="quickSwap">🔁</button>
       <button id="touch-freelook" class="touch-btn small-btn freelook-btn hud-draggable" data-hud-key="freelook">👁️</button>
     </div>
   </div>

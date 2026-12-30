@@ -1,6 +1,6 @@
-// ALBAB FIRE ZONE v5.0 — Main Controller: Custom HUD Drag-and-Drop Editor, Floating/Fixed Joystick, Multi-Tele Scope, 4 Camera Views (incl. Crosshair Only), Free-Look & Gyroscope
+// ALBAB FIRE ZONE v7.0 — FREE FIRE MAX Controller: Drag-Headshot Fire, 3-Mode Joystick + Sprint Lock, Vending Arsenal, EP Bar, Prone, Quick-Swap & Custom HUD
 import {
-  SKINS, WEAPONS, WEAPON_SKINS, DAILY_MISSIONS, QUICK_CHATS,
+  SKINS, WEAPONS, WEAPON_SKINS, DAILY_MISSIONS, QUICK_CHATS, VENDING_ITEMS,
   OPENING_TIPS, DEFAULT_SETTINGS, CAMERA_VIEWS, SCOPE_LEVELS, DEFAULT_HUD_LAYOUT,
   getRankFromCareer, getLevelFromXp,
 } from "./config.js";
@@ -101,6 +101,8 @@ const els = {
   setGyro: $("set-gyro"),
   setGyroSens: $("set-gyro-sens"),
   valGyroSens: $("val-gyro-sens"),
+  setDragSens: $("set-drag-sens"),
+  valDragSens: $("val-drag-sens"),
   setSensGen: $("set-sens-gen"),
   valSensGen: $("val-sens-gen"),
   setSensAds: $("set-sens-ads"),
@@ -186,6 +188,11 @@ const els = {
   fullmapOverlay: $("fullmap-overlay"),
   btnCloseFullmap: $("btn-close-fullmap"),
   btnCloseFullmapBottom: $("btn-close-fullmap-bottom"),
+  vendingModal: $("vending-modal"),
+  btnCloseVending: $("btn-close-vending"),
+  btnCloseVendingBottom: $("btn-close-vending-bottom"),
+  vendingCoins: $("vending-coins"),
+  vendingItemList: $("vending-item-list"),
   btnFullmapHud: $("btn-fullmap-hud"),
   minimapWrap: $("minimap-wrap"),
 
@@ -194,6 +201,7 @@ const els = {
   hudAliveLbl: $("hud-alive-lbl"),
   hudAlive: $("hud-alive"),
   hudKills: $("hud-kills"),
+  hudFfCoins: $("hud-ff-coins"),
   hudFpsPill: $("hud-fps-pill"),
   compassStrip: $("compass-strip"),
   streakBanner: $("streak-banner"),
@@ -248,6 +256,8 @@ const els = {
   hudVestLv: $("hud-vest-lv"),
   hudArmorFill: $("hud-armor-fill"),
   hudArmorVal: $("hud-armor-val"),
+  hudEpFill: $("hud-ep-fill"),
+  hudEpVal: $("hud-ep-val"),
   hudHpFill: $("hud-hp-fill"),
   hudHpVal: $("hud-hp-val"),
   wslots: [$("wslot-0"), $("wslot-1"), $("wslot-2")],
@@ -258,17 +268,21 @@ const els = {
   touchJoyKnob: $("touch-joy-knob"),
   joySprintLock: $("joy-sprint-lock"),
   touchLookZone: $("touch-look-zone"),
+  touchSprint: $("touch-sprint"),
   touchGloo: $("touch-gloo"),
   touchGlooCnt: $("touch-gloo-cnt"),
   touchMedkit: $("touch-medkit"),
   touchMedkitCnt: $("touch-medkit-cnt"),
   touchFireLeft: $("touch-fire-left"),
   touchFireRight: $("touch-fire-right"),
+  touchDragShot: $("touch-drag-shot"),
   touchAds: $("touch-ads"),
   touchZoomCycle: $("touch-zoom-cycle"),
   touchJump: $("touch-jump"),
   touchCrouch: $("touch-crouch"),
+  touchProne: $("touch-prone"),
   touchReload: $("touch-reload"),
+  touchQuickSwap: $("touch-quick-swap"),
   touchFreelook: $("touch-freelook"),
 
   hudEditorBar: $("hud-editor-bar"),
@@ -312,7 +326,7 @@ function cloneDefaultHudLayout() {
 }
 let hudLayout = cloneDefaultHudLayout();
 try {
-  const hl = JSON.parse(localStorage.getItem("albab_hud_layout_v5") || "null");
+  const hl = JSON.parse(localStorage.getItem("albab_hud_layout_v7") || "null");
   if (hl) {
     for (const k of Object.keys(DEFAULT_HUD_LAYOUT)) {
       if (hl[k]) hudLayout[k] = { ...DEFAULT_HUD_LAYOUT[k], ...hl[k] };
@@ -324,19 +338,24 @@ let hudEditActive = false;
 let hudEditOpenedFromLobby = false;
 let hudEditSelectedKey = "joy";
 let joyTouchId = null;
+let joySprintLocked = false;
 let scopeActiveNow = false;
 
 const HUD_ELEMENT_MAP = {
   joy: els.touchJoyBase,
+  sprint: els.touchSprint,
   gloo: els.touchGloo,
   medkit: els.touchMedkit,
   fireRight: els.touchFireRight,
+  dragShot: els.touchDragShot,
   fireLeft: els.touchFireLeft,
   ads: els.touchAds,
   zoomCycle: els.touchZoomCycle,
   jump: els.touchJump,
   crouch: els.touchCrouch,
+  prone: els.touchProne,
   reload: els.touchReload,
+  quickSwap: els.touchQuickSwap,
   freelook: els.touchFreelook,
 };
 for (const [k, el] of Object.entries(HUD_ELEMENT_MAP)) {
@@ -425,7 +444,7 @@ function applyHudLayout() {
 }
 
 function saveHudLayout() {
-  localStorage.setItem("albab_hud_layout_v5", JSON.stringify(hudLayout));
+  localStorage.setItem("albab_hud_layout_v7", JSON.stringify(hudLayout));
   applyHudLayout();
 }
 
@@ -463,6 +482,7 @@ function syncSettingsControlsUI() {
   els.setShowFps.checked = !!settings.showFps;
   els.setFov.value = settings.fov; els.valFov.textContent = `${settings.fov}°`;
   els.setGyroSens.value = settings.gyroSens; els.valGyroSens.textContent = `${settings.gyroSens}%`;
+  els.setDragSens.value = settings.dragShotSens; els.valDragSens.textContent = `${settings.dragShotSens}%`;
   els.setSensGen.value = settings.sensGeneral; els.valSensGen.textContent = `${settings.sensGeneral}%`;
   els.setSensAds.value = settings.sensAds; els.valSensAds.textContent = `${settings.sensAds}%`;
   els.setSensSniper.value = settings.sensSniper; els.valSensSniper.textContent = `${settings.sensSniper}%`;
@@ -559,7 +579,7 @@ els.setAutoSprint.addEventListener("change", () => { settings.autoSprint = els.s
 els.setHaptics.addEventListener("change", () => { settings.haptics = els.setHaptics.checked; saveAndApplySettings(); });
 els.setFootsteps.addEventListener("change", () => { settings.footstepsAudio = els.setFootsteps.checked; saveAndApplySettings(); });
 [
-  [els.setFov, "fov"], [els.setGyroSens, "gyroSens"],
+  [els.setFov, "fov"], [els.setGyroSens, "gyroSens"], [els.setDragSens, "dragShotSens"],
   [els.setSensGen, "sensGeneral"], [els.setSensAds, "sensAds"], [els.setSensSniper, "sensSniper"],
   [els.setJoyScale, "joystickScale"], [els.setJoyOpacity, "joystickOpacity"], [els.setJoyDeadzone, "joystickDeadzone"],
   [els.setTouchScale, "touchScale"], [els.setTouchOpacity, "touchOpacity"],
@@ -922,6 +942,7 @@ const uiCallbacks = {
   updateHud(d) {
     els.hudAlive.textContent = d.alive;
     els.hudKills.textContent = d.kills;
+    els.hudFfCoins.textContent = d.isTraining ? "∞" : d.matchCoins;
     els.hudPoi.textContent = d.poiName;
     els.compassStrip.textContent = formatCompass(d.compassDeg);
     els.hudFpsPill.textContent = `${d.fps} FPS`;
@@ -931,6 +952,8 @@ const uiCallbacks = {
 
     els.hudHpVal.textContent = d.hp;
     els.hudHpFill.style.width = `${Math.max(0, Math.min(100, (d.hp / (d.maxHp || 200)) * 100))}%`;
+    els.hudEpVal.textContent = d.ep || 0;
+    els.hudEpFill.style.width = `${Math.max(0, Math.min(100, ((d.ep || 0) / (d.maxEp || 200)) * 100))}%`;
     els.hudArmorVal.textContent = d.armor;
     els.hudArmorFill.style.width = `${Math.max(0, Math.min(100, d.armor))}%`;
     els.hudVestLv.textContent = `Lv.${d.vestLv}`;
@@ -1023,14 +1046,25 @@ const uiCallbacks = {
       els.damageArc.style.opacity = String(Math.min(1, d.damageArc.timer * 1.4));
     } else els.damageArc.classList.add("hidden");
 
-    // Live Zoom Button Label & Tactical Move-State Pill
+    // Live Zoom Button Label, Sprint/Prone active glow & Tactical Move-State Pill
     const scLabel = (SCOPE_LEVELS[d.zoomLevel] || SCOPE_LEVELS["2x"]).label;
     els.touchZoomCycle.textContent = scLabel;
-    if (d.sliding) {
+    els.touchSprint.classList.toggle("active", !!d.autoRun);
+    els.touchProne.classList.toggle("active", !!d.prone);
+    if (d.uavTimer > 0) {
+      els.moveStatePill.textContent = `📡 UAV RADAR AKTIF (${d.uavTimer}s)`;
+      els.moveStatePill.classList.remove("hidden");
+    } else if (d.sliding) {
       els.moveStatePill.textContent = "⚡ TACTICAL SLIDE";
+      els.moveStatePill.classList.remove("hidden");
+    } else if (d.prone) {
+      els.moveStatePill.textContent = "🛌 TIARAP (RECOIL -40%)";
       els.moveStatePill.classList.remove("hidden");
     } else if (d.freeLookActive) {
       els.moveStatePill.textContent = "👁️ 360° FREE-LOOK";
+      els.moveStatePill.classList.remove("hidden");
+    } else if (d.autoRun && d.state === "playing") {
+      els.moveStatePill.textContent = "🔒 AUTO-SPRINT LOCK";
       els.moveStatePill.classList.remove("hidden");
     } else if (d.sprinting && d.state === "playing") {
       els.moveStatePill.textContent = "🏃 SPRINT";
@@ -1038,6 +1072,34 @@ const uiCallbacks = {
     } else {
       els.moveStatePill.classList.add("hidden");
     }
+  },
+
+  openVendingShop(coins, isTraining = false) {
+    if (document.pointerLockElement) document.exitPointerLock();
+    els.vendingCoins.textContent = isTraining ? "∞ (GRATIS)" : String(coins);
+    els.vendingItemList.innerHTML = "";
+    for (const item of VENDING_ITEMS) {
+      const canBuy = isTraining || coins >= item.cost;
+      const row = document.createElement("div");
+      row.className = "mission-item";
+      row.innerHTML = `
+        <div class="mission-info">
+          <strong>${item.icon} ${item.name}</strong>
+          <small>${item.desc}</small>
+        </div>
+        <button class="mini-btn ${canBuy ? "gold" : ""}" ${canBuy ? "" : "disabled"}>
+          ${isTraining ? "AMBIL" : `🪙 ${item.cost}`}
+        </button>
+      `;
+      row.querySelector("button").addEventListener("click", () => {
+        if (game.buyVendingItem(item.id)) {
+          uiCallbacks.openVendingShop(game.matchCoins, game.isTrainingMode);
+        }
+      });
+      els.vendingItemList.appendChild(row);
+    }
+    els.vendingModal.classList.remove("hidden");
+    sound.playUiTap();
   },
 
   setScopeState(info) {
@@ -1066,8 +1128,12 @@ const uiCallbacks = {
   setLootPrompt(item) {
     if (!item) { els.btnLootAction.classList.add("hidden"); return; }
     let lbl = "Item";
-    if (item.type === "airdrop") lbl = "📦 BUKA AIRDROP ALBAB!";
-    else if (item.type === "deathbox") lbl = "🧰 LOOT PETI MUSUH";
+    if (item.type === "launchpad") lbl = "🚀 [E] LONTAR MELINTASI PULAU!";
+    else if (item.type === "vending") lbl = `🏪 [E] BUKA ARSENAL ${item.name || "ALBAB"}`;
+    else if (item.type === "mushroom") lbl = `🍄 [E] Makan Jamur Lv.${item.lv} (+${item.epGain} EP)`;
+    else if (item.type === "ffcoin") lbl = `🪙 Ambil +${item.amount || 100} Koin Perang`;
+    else if (item.type === "airdrop") lbl = "📦 BUKA AIRDROP ALBAB!";
+    else if (item.type === "deathbox") lbl = "🧰 LOOT PETI MUSUH (+150🪙)";
     else if (item.type === "weapon") lbl = `🔫 Ambil ${WEAPONS[item.weaponId]?.name || item.weaponId}`;
     else if (item.type === "medkit") lbl = "➕ Ambil Medkit";
     else if (item.type === "vest") lbl = `🛡️ Vest Lv.${item.level}`;
@@ -1300,7 +1366,7 @@ function goBackToLobby() {
   els.hud.classList.add("hidden"); els.endOverlay.classList.add("hidden");
   els.spectateBar.classList.add("hidden"); els.scopeOverlay.classList.add("hidden");
   els.teleZoomBar.classList.add("hidden"); els.moveStatePill.classList.add("hidden");
-  els.fullmapOverlay.classList.add("hidden"); els.skillVignette.style.opacity = "0";
+  els.fullmapOverlay.classList.add("hidden"); els.vendingModal.classList.add("hidden"); els.skillVignette.style.opacity = "0";
   els.lobbyOverlay.classList.remove("hidden");
   game.returnToLobby(); sound.startLobbyBgm();
 }
@@ -1327,6 +1393,11 @@ bindTactileTap(els.btnFullmapHud, toggleFullMap);
 bindTactileTap(els.btnCloseFullmap, closeFullMap);
 bindTactileTap(els.btnCloseFullmapBottom, closeFullMap);
 els.fullmapOverlay.addEventListener("click", (e) => { if (e.target === els.fullmapOverlay) closeFullMap(); });
+
+function closeVendingModal() { els.vendingModal.classList.add("hidden"); sound.playUiTap(); }
+bindTactileTap(els.btnCloseVending, closeVendingModal);
+bindTactileTap(els.btnCloseVendingBottom, closeVendingModal);
+els.vendingModal.addEventListener("click", (e) => { if (e.target === els.vendingModal) closeVendingModal(); });
 
 function toggleWarMusic() {
   sound.ensureContext();
@@ -1367,7 +1438,10 @@ function getLookSensitivity(isTouch) {
 
 document.addEventListener("keydown", (e) => {
   if (game.mode !== "match" || hudEditActive) return;
-  if (e.code === "Escape" && game.fullMapOpen) { closeFullMap(); return; }
+  if (e.code === "Escape") {
+    if (game.fullMapOpen) { closeFullMap(); return; }
+    if (!els.vendingModal.classList.contains("hidden")) { closeVendingModal(); return; }
+  }
   if (document.activeElement && document.activeElement.tagName === "INPUT") return;
   game.keys[e.code] = true;
   if (e.code === "Space") {
@@ -1376,6 +1450,9 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.code === "Tab") { e.preventDefault(); game.cycleZoomLevel(1); }
   if (e.code === "KeyB") cycleCameraView();
+  if (e.code === "KeyZ") game.toggleProne();
+  if (e.code === "KeyU" || e.code === "Backquote") game.quickSwapWeapon();
+  if (e.code === "Equal") game.toggleAutoRun();
   if (e.code === "AltLeft" || e.code === "AltRight") { e.preventDefault(); game.setFreeLook(true); }
   if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && game.input.ads) game.setHoldBreath(true);
   if (e.code === "KeyF") {
@@ -1510,9 +1587,10 @@ function resetJoy(e) {
   if (joyTouchId === null) return;
   for (const t of e.changedTouches) if (t.identifier === joyTouchId) {
     joyTouchId = null; game.input.moveX = 0; game.input.moveZ = 0; game.input.sprint = false;
+    if (joySprintLocked) { game.input.autoRun = true; joySprintLocked = false; }
     els.touchJoyKnob.style.transform = "translate(0px, 0px)";
     els.joySprintLock.classList.add("hidden");
-    if (settings.joystickMode === "floating") applyHudLayout();
+    if (settings.joystickMode !== "fixed") applyHudLayout();
   }
 }
 window.addEventListener("touchend", resetJoy);
@@ -1522,14 +1600,29 @@ function updateJoy(cx, cy) {
   const joyMax = getJoyRadius();
   let dx = cx - joyCenter.x, dy = cy - joyCenter.y;
   const dist = Math.hypot(dx, dy);
-  if (dist > joyMax) { dx = (dx / dist) * joyMax; dy = (dy / dist) * joyMax; }
+
+  // SEMI-DRAG Joystick Mode: base gently follows thumb when pulled past outer rim!
+  if (settings.joystickMode === "semidrag" && dist > joyMax) {
+    const excess = dist - joyMax;
+    const nx = joyCenter.x + (dx / dist) * excess * 0.72;
+    const ny = joyCenter.y + (dy / dist) * excess * 0.72;
+    joyCenter.x = Math.max(40, Math.min(window.innerWidth * 0.45, nx));
+    joyCenter.y = Math.max(100, Math.min(window.innerHeight - 40, ny));
+    els.touchJoyBase.style.left = `${joyCenter.x}px`;
+    els.touchJoyBase.style.top = `${joyCenter.y}px`;
+    dx = cx - joyCenter.x; dy = cy - joyCenter.y;
+  }
+
+  const clampedDist = Math.hypot(dx, dy);
+  if (clampedDist > joyMax) { dx = (dx / clampedDist) * joyMax; dy = (dy / clampedDist) * joyMax; }
   const jScale = ((settings.joystickScale || 100) / 100) * ((hudLayout.joy?.scale || 100) / 100);
   els.touchJoyKnob.style.transform = `translate(${dx / Math.max(0.5, jScale)}px, ${dy / Math.max(0.5, jScale)}px)`;
 
-  const normDist = dist / joyMax;
+  const normDist = Math.min(1, clampedDist / joyMax);
   const deadzone = (settings.joystickDeadzone || 12) / 100;
   if (normDist < deadzone) {
     game.input.moveX = 0; game.input.moveZ = 0; game.input.sprint = false;
+    joySprintLocked = false;
     els.joySprintLock.classList.add("hidden");
     return;
   }
@@ -1537,9 +1630,13 @@ function updateJoy(cx, cy) {
   const ang = Math.atan2(dy, dx);
   game.input.moveX = Math.cos(ang) * scaled;
   game.input.moveZ = Math.sin(ang) * scaled;
-  const sprinting = !!(settings.autoSprint && normDist > 0.84 && dy < -joyMax * 0.35);
+  if (dy > 10) game.input.autoRun = false;
+
+  const sprinting = !!(settings.autoSprint && normDist > 0.82 && dy < -joyMax * 0.35);
   game.input.sprint = sprinting;
+  joySprintLocked = !!(settings.autoSprint && clampedDist > joyMax * 0.96 && dy < -joyMax * 0.68);
   els.joySprintLock.classList.toggle("hidden", !sprinting);
+  els.joySprintLock.textContent = joySprintLocked ? "🔒" : "⚡";
 }
 
 let lookTouchId = null, lastLook = { x: 0, y: 0 };
@@ -1597,8 +1694,44 @@ function bindHoldBtn(el, onDown, onUp) {
   el.addEventListener("touchcancel", onUp);
 }
 bindHoldBtn(els.touchFireLeft, () => (game.input.fire = true), () => (game.input.fire = false));
-bindHoldBtn(els.touchFireRight, () => (game.input.fire = true), () => (game.input.fire = false));
 
+// FREE FIRE MAX DRAG-FIRE & DEDICATED DRAG-HEADSHOT BUTTONS (DRAG UP ON FIRE BUTTON = AUTO HEADSHOT PULL!)
+function bindDragFireBtn(el, boostUpBias = false) {
+  let dfTouchId = null, lastPt = { x: 0, y: 0 };
+  el.addEventListener("touchstart", (e) => {
+    if (hudEditActive || dfTouchId !== null) return;
+    e.preventDefault(); e.stopPropagation(); sound.ensureContext();
+    const t = e.changedTouches[0]; dfTouchId = t.identifier;
+    lastPt = { x: t.clientX, y: t.clientY };
+    game.input.fire = true;
+    el.classList.add("dragging-fire");
+    if (boostUpBias) {
+      game.applyDragShotAim(0, -6.5, getLookSensitivity(true), settings.invertY ? -1 : 1);
+    }
+  }, { passive: false });
+  el.addEventListener("touchmove", (e) => {
+    if (hudEditActive) return;
+    for (const t of e.changedTouches) if (t.identifier === dfTouchId) {
+      e.preventDefault(); e.stopPropagation();
+      const dx = t.clientX - lastPt.x, dy = t.clientY - lastPt.y;
+      lastPt = { x: t.clientX, y: t.clientY };
+      game.applyDragShotAim(dx, dy * (boostUpBias ? 1.35 : 1.0), getLookSensitivity(true), settings.invertY ? -1 : 1);
+    }
+  }, { passive: false });
+  const endDragFire = (e) => {
+    for (const t of e.changedTouches) if (t.identifier === dfTouchId) {
+      dfTouchId = null; game.input.fire = false; el.classList.remove("dragging-fire");
+    }
+  };
+  el.addEventListener("touchend", endDragFire);
+  el.addEventListener("touchcancel", endDragFire);
+}
+bindDragFireBtn(els.touchFireRight, false);
+bindDragFireBtn(els.touchDragShot, true);
+
+bindTactileTap(els.touchSprint, () => { if (!hudEditActive) game.toggleAutoRun(); });
+bindTactileTap(els.touchProne, () => { if (!hudEditActive) game.toggleProne(); });
+bindTactileTap(els.touchQuickSwap, () => { if (!hudEditActive) game.quickSwapWeapon(); });
 bindTactileTap(els.touchGloo, () => { if (!hudEditActive) { sound.ensureContext(); game.deployGlooWall(); } });
 bindTactileTap(els.touchMedkit, () => { if (!hudEditActive) { sound.ensureContext(); game.startHeal(); } });
 bindTactileTap(els.touchAds, () => {
