@@ -29,6 +29,8 @@ export class IslandMap {
     this.scene.add(this.group);
 
     this.colliders = [];
+    this.colliderGrid = new Map();
+    this.gridCellSize = 24;
     this.lootSpawns = [];
     this.vehicleSpawns = [];
     this.buildingsForMinimap = [];
@@ -195,8 +197,41 @@ export class IslandMap {
     this.group.add(new THREE.Mesh(geo, mat));
   }
 
+  _gridKey(cx, cz) { return `${cx},${cz}`; }
+
+  _indexCollider(box) {
+    const cs = this.gridCellSize;
+    const x0 = Math.floor(box.minX / cs), x1 = Math.floor(box.maxX / cs);
+    const z0 = Math.floor(box.minZ / cs), z1 = Math.floor(box.maxZ / cs);
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
+        const k = this._gridKey(cx, cz);
+        let arr = this.colliderGrid.get(k);
+        if (!arr) { arr = []; this.colliderGrid.set(k, arr); }
+        arr.push(box);
+      }
+    }
+  }
+
+  _unindexCollider(box) {
+    const cs = this.gridCellSize;
+    const x0 = Math.floor(box.minX / cs), x1 = Math.floor(box.maxX / cs);
+    const z0 = Math.floor(box.minZ / cs), z1 = Math.floor(box.maxZ / cs);
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
+        const arr = this.colliderGrid.get(this._gridKey(cx, cz));
+        if (!arr) continue;
+        const idx = arr.indexOf(box);
+        if (idx >= 0) arr.splice(idx, 1);
+      }
+    }
+  }
+
   _addBoxCollider(minX, maxX, minY, maxY, minZ, maxZ, meta = {}) {
-    this.colliders.push({ minX, maxX, minY, maxY, minZ, maxZ, ...meta });
+    const box = { minX, maxX, minY, maxY, minZ, maxZ, ...meta };
+    this.colliders.push(box);
+    this._indexCollider(box);
+    return box;
   }
 
   _buildIconicLandmarks() {
@@ -489,11 +524,10 @@ export class IslandMap {
       this.group.add(bg);
 
       const id = "brl_" + i;
-      const collider = {
-        minX: bx - 0.55, maxX: bx + 0.55, minY: by, maxY: by + 1.35, minZ: bz - 0.55, maxZ: bz + 0.55,
-        isBarrel: true, barrelId: id, hp: 55,
-      };
-      this.colliders.push(collider);
+      const collider = this._addBoxCollider(
+        bx - 0.55, bx + 0.55, by, by + 1.35, bz - 0.55, bz + 0.55,
+        { isBarrel: true, barrelId: id, hp: 55 }
+      );
       this.explosiveBarrels.set(id, { id, x: bx, y: by, z: bz, hp: 55, alive: true, mesh: bg, collider });
     }
 
@@ -535,6 +569,7 @@ export class IslandMap {
     if (brl.hp <= 0) {
       brl.alive = false;
       this.group.remove(brl.mesh);
+      this._unindexCollider(brl.collider);
       const idx = this.colliders.indexOf(brl.collider);
       if (idx >= 0) this.colliders.splice(idx, 1);
       this.explosiveBarrels.delete(id);
@@ -954,14 +989,21 @@ export class IslandMap {
     const s = Math.abs(Math.sin(yaw));
     const hx = 2.4 * c + 0.45 * s;
     const hz = 2.4 * s + 0.45 * c;
-    const collider = {
-      minX: x - hx, maxX: x + hx,
-      minY: y - 0.2, maxY: y + 2.55,
-      minZ: z - hz, maxZ: z + hz,
-      isGloo: true, glooId: id, hp: 320,
-    };
-    this.colliders.push(collider);
+    const collider = this._addBoxCollider(
+      x - hx, x + hx, y - 0.2, y + 2.55, z - hz, z + hz,
+      { isGloo: true, glooId: id, hp: 320 }
+    );
     this.glooWalls.set(id, { mesh: gGroup, collider });
+  }
+
+  clearGlooWalls() {
+    for (const gw of this.glooWalls.values()) {
+      this.group.remove(gw.mesh);
+      this._unindexCollider(gw.collider);
+      const idx = this.colliders.indexOf(gw.collider);
+      if (idx >= 0) this.colliders.splice(idx, 1);
+    }
+    this.glooWalls.clear();
   }
 
   damageGlooWall(id, amount) {
@@ -970,6 +1012,7 @@ export class IslandMap {
     gw.collider.hp -= amount;
     if (gw.collider.hp <= 0) {
       this.group.remove(gw.mesh);
+      this._unindexCollider(gw.collider);
       const idx = this.colliders.indexOf(gw.collider);
       if (idx >= 0) this.colliders.splice(idx, 1);
       this.glooWalls.delete(id);
@@ -979,30 +1022,37 @@ export class IslandMap {
   }
 
   resolvePlayerCollisions(pos, radius = 0.48, height = 1.78) {
-    for (let i = 0; i < this.colliders.length; i++) {
-      const b = this.colliders[i];
-      if (pos.y + height < b.minY + 0.1 || pos.y > b.maxY - 0.1) continue;
-
-      const closestX = Math.max(b.minX, Math.min(pos.x, b.maxX));
-      const closestZ = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
-      const dx = pos.x - closestX;
-      const dz = pos.z - closestZ;
-      const distSq = dx * dx + dz * dz;
-
-      if (distSq < radius * radius) {
-        if (distSq > 1e-6) {
-          const dist = Math.sqrt(distSq);
-          const push = radius - dist;
-          pos.x += (dx / dist) * push;
-          pos.z += (dz / dist) * push;
-        } else {
-          const px1 = pos.x - b.minX, px2 = b.maxX - pos.x;
-          const pz1 = pos.z - b.minZ, pz2 = b.maxZ - pos.z;
-          const m = Math.min(px1, px2, pz1, pz2);
-          if (m === px1) pos.x = b.minX - radius;
-          else if (m === px2) pos.x = b.maxX + radius;
-          else if (m === pz1) pos.z = b.minZ - radius;
-          else pos.z = b.maxZ + radius;
+    const cs = this.gridCellSize;
+    const cx0 = Math.floor((pos.x - radius) / cs), cx1 = Math.floor((pos.x + radius) / cs);
+    const cz0 = Math.floor((pos.z - radius) / cs), cz1 = Math.floor((pos.z + radius) / cs);
+    for (let cx = cx0; cx <= cx1; cx++) {
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const list = this.colliderGrid.get(this._gridKey(cx, cz));
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const b = list[i];
+          if (pos.y + height < b.minY + 0.1 || pos.y > b.maxY - 0.1) continue;
+          const closestX = Math.max(b.minX, Math.min(pos.x, b.maxX));
+          const closestZ = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+          const dx = pos.x - closestX;
+          const dz = pos.z - closestZ;
+          const distSq = dx * dx + dz * dz;
+          if (distSq < radius * radius) {
+            if (distSq > 1e-6) {
+              const dist = Math.sqrt(distSq);
+              const push = radius - dist;
+              pos.x += (dx / dist) * push;
+              pos.z += (dz / dist) * push;
+            } else {
+              const px1 = pos.x - b.minX, px2 = b.maxX - pos.x;
+              const pz1 = pos.z - b.minZ, pz2 = b.maxZ - pos.z;
+              const m = Math.min(px1, px2, pz1, pz2);
+              if (m === px1) pos.x = b.minX - radius;
+              else if (m === px2) pos.x = b.maxX + radius;
+              else if (m === pz1) pos.z = b.minZ - radius;
+              else pos.z = b.maxZ + radius;
+            }
+          }
         }
       }
     }
@@ -1016,8 +1066,14 @@ export class IslandMap {
     const invY = Math.abs(dir.y) > 1e-7 ? 1 / dir.y : 1e9;
     const invZ = Math.abs(dir.z) > 1e-7 ? 1 / dir.z : 1e9;
 
+    const minRx = Math.min(origin.x, origin.x + dir.x * maxDist) - 1;
+    const maxRx = Math.max(origin.x, origin.x + dir.x * maxDist) + 1;
+    const minRz = Math.min(origin.z, origin.z + dir.z * maxDist) - 1;
+    const maxRz = Math.max(origin.z, origin.z + dir.z * maxDist) + 1;
+
     for (let i = 0; i < this.colliders.length; i++) {
       const b = this.colliders[i];
+      if (b.maxX < minRx || b.minX > maxRx || b.maxZ < minRz || b.minZ > maxRz) continue;
       const tx1 = (b.minX - origin.x) * invX;
       const tx2 = (b.maxX - origin.x) * invX;
       let tmin = Math.min(tx1, tx2);

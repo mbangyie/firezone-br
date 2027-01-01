@@ -54,7 +54,7 @@
       </button>
     </div>
 
-    <div class="opening-footer">ALBAB FIRE ZONE v7.0 • FREE FIRE MAX EDITION • 14 POI 760m</div>
+    <div class="opening-footer">ALBAB FIRE ZONE v8.0 • ANTI-LAG MABAR &amp; 1v1 DUEL EDITION</div>
   </div>
 
   <!-- ==================== MULTI-LEVEL TELE SCOPE & VIGNETTES ==================== -->
@@ -197,6 +197,10 @@
           <button id="btn-play-training" class="mode-btn training">
             <span class="m-ico">🎯</span>
             <div><strong>TRAINING</strong><small>12 Senjata</small></div>
+          </button>
+          <button id="btn-play-duel" class="mode-btn duel">
+            <span class="m-ico">🥊</span>
+            <div><strong>DUEL 1v1</strong><small>Skor Ronde</small></div>
           </button>
           <div class="bot-mini-picker">
             <label>🤖 Bot: <strong id="label-bots-home">15</strong></label>
@@ -528,11 +532,20 @@
           <div class="col-head">PEMAIN (<span id="roster-count">1</span>/16)</div>
           <div id="roster-list" class="roster-list"></div>
           <div id="host-controls">
-            <div class="room-mode-toggle">
-              <button id="btn-mode-ffa" class="seg-btn active">⚔️ SOLO (Semua Lawan)</button>
-              <button id="btn-mode-squad" class="seg-btn">🛡️ SQUAD (1 Tim vs Bot)</button>
+            <div class="room-mode-toggle three-col">
+              <button id="btn-mode-ffa" class="seg-btn active">⚔️ SOLO BR</button>
+              <button id="btn-mode-squad" class="seg-btn">🛡️ SQUAD</button>
+              <button id="btn-mode-duel" class="seg-btn">🥊 1v1 DUEL</button>
             </div>
-            <div class="bot-setting-row">
+            <div id="duel-target-row" class="duel-target-row hidden">
+              <span>🎯 Target Skor Menang 1v1:</span>
+              <div class="seg-group" id="set-duel-target">
+                <button class="sg-btn" data-val="3">3 POIN</button>
+                <button class="sg-btn active" data-val="5">5 POIN</button>
+                <button class="sg-btn" data-val="7">7 POIN</button>
+              </div>
+            </div>
+            <div id="bot-setting-room-wrap" class="bot-setting-row">
               <label>Bot AI: <strong id="label-bots-room">15</strong></label>
               <input id="slider-bots-room" type="range" min="0" max="23" value="15" />
             </div>
@@ -633,11 +646,34 @@
         <div class="cstat kills"><small>KILL</small><strong id="hud-kills">0</strong></div>
         <div class="cstat coins"><small>KOIN</small><strong id="hud-ff-coins">300</strong></div>
         <div id="hud-fps-pill" class="fps-pill">60 FPS</div>
+        <div id="hud-ping-pill" class="ping-pill hidden">📶 40ms</div>
       </div>
     </div>
 
-    <!-- TOP CENTER: COMPASS + BANNERS -->
+    <!-- TOP CENTER: 1v1 SCOREBOARD + COMPASS + BANNERS -->
     <div id="hud-top-center">
+      <!-- LIVE 1v1 CLASH DUEL SCOREBOARD -->
+      <div id="duel-scoreboard" class="duel-scoreboard hidden">
+        <div class="ds-side you">
+          <span id="ds-name-a" class="ds-name">KAMU</span>
+          <strong id="ds-score-a" class="ds-score">0</strong>
+        </div>
+        <div class="ds-mid">
+          <span id="ds-round-lbl" class="ds-round">RONDE 1</span>
+          <small id="ds-target-lbl">TARGET 5</small>
+        </div>
+        <div class="ds-side foe">
+          <strong id="ds-score-b" class="ds-score">0</strong>
+          <span id="ds-name-b" class="ds-name">LAWAN</span>
+        </div>
+      </div>
+      <!-- 1v1 ROUND LOADOUT PICKER (SHOWN DURING 3s COUNTDOWN) -->
+      <div id="duel-loadout-bar" class="duel-loadout-bar hidden">
+        <button class="dl-btn active" data-ld="sg_ar">SG2+M4A1</button>
+        <button class="dl-btn" data-ld="awm_mp">AWM+MP40</button>
+        <button class="dl-btn" data-ld="groza_de">GROZA+DE</button>
+        <button class="dl-btn" data-ld="ak_m10">AK+M1014</button>
+      </div>
       <div id="compass-bar">
         <div id="compass-strip">N • 0° • NE</div>
         <div class="compass-needle">▼</div>
@@ -832,6 +868,7 @@
     <div class="end-card">
       <div id="end-badge" class="end-badge">ALBAB FIRE ZONE</div>
       <h1 id="end-title" class="end-title">ALBAB BOOYAH!</h1>
+      <div id="end-duel-score" class="end-duel-score hidden">KAMU 5 — 2 LAWAN</div>
       <p id="end-subtitle" class="end-subtitle">Kamu menguasai Pulau ALBAB!</p>
       <div id="end-medals" class="end-medals"></div>
 

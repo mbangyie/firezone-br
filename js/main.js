@@ -156,6 +156,7 @@ const els = {
   btnCreateRoom: $("btn-create-room"),
   btnOpenJoin: $("btn-open-join"),
   btnPlayTraining: $("btn-play-training"),
+  btnPlayDuel: $("btn-play-duel"),
   btnPlaySolo: $("btn-play-solo"),
   sliderBotsHome: $("slider-bots-home"),
   labelBotsHome: $("label-bots-home"),
@@ -178,6 +179,10 @@ const els = {
   clientWaitBox: $("client-wait-box"),
   btnModeFfa: $("btn-mode-ffa"),
   btnModeSquad: $("btn-mode-squad"),
+  btnModeDuel: $("btn-mode-duel"),
+  duelTargetRow: $("duel-target-row"),
+  setDuelTarget: $("set-duel-target"),
+  botSettingRoomWrap: $("bot-setting-room-wrap"),
   sliderBotsRoom: $("slider-bots-room"),
   labelBotsRoom: $("label-bots-room"),
   btnStartMatch: $("btn-start-match"),
@@ -203,6 +208,15 @@ const els = {
   hudKills: $("hud-kills"),
   hudFfCoins: $("hud-ff-coins"),
   hudFpsPill: $("hud-fps-pill"),
+  hudPingPill: $("hud-ping-pill"),
+  duelScoreboard: $("duel-scoreboard"),
+  dsNameA: $("ds-name-a"),
+  dsScoreA: $("ds-score-a"),
+  dsNameB: $("ds-name-b"),
+  dsScoreB: $("ds-score-b"),
+  dsRoundLbl: $("ds-round-lbl"),
+  dsTargetLbl: $("ds-target-lbl"),
+  duelLoadoutBar: $("duel-loadout-bar"),
   compassStrip: $("compass-strip"),
   streakBanner: $("streak-banner"),
   quickchatToast: $("quickchat-toast"),
@@ -302,6 +316,7 @@ const els = {
 
   endBadge: $("end-badge"),
   endTitle: $("end-title"),
+  endDuelScore: $("end-duel-score"),
   endSubtitle: $("end-subtitle"),
   endMedals: $("end-medals"),
   statRank: $("stat-rank"),
@@ -366,7 +381,7 @@ let selectedSkin = parseInt(localStorage.getItem("albab_skin") || "0", 10) || 0;
 let career = { booyah: 0, kills: 0, matches: 0, xp: 0, coins: 250, claimed: [], ownedSkins: ["default"], equippedWeaponSkin: "default" };
 try { const c = JSON.parse(localStorage.getItem("albab_career_v4") || "null"); if (c) career = { ...career, ...c }; } catch (_e) {}
 
-let roomPlayers = [], roomSquadMode = false, rosterHeartbeat = null, lastModeWasSolo = true;
+let roomPlayers = [], roomMode = "ffa", duelTargetWins = 5, rosterHeartbeat = null, lastModeType = "solo";
 let touchEnabled = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
 let hitmarkerTimer = null, zoneAlertTimer = null, airdropTimer = null, streakTimer = null, qcTimer = null;
 
@@ -919,7 +934,7 @@ function formatCompass(deg) {
 const net = new NetworkManager();
 
 const uiCallbacks = {
-  onMatchStarted(aliveCount, hero, isTraining = false) {
+  onMatchStarted(aliveCount, hero, isTraining = false, duel = null) {
     sound.startBattleBgm();
     if (settings.autoFullscreen) toggleFullscreen(true);
     els.lobbyOverlay.classList.add("hidden");
@@ -928,15 +943,43 @@ const uiCallbacks = {
     els.endOverlay.classList.add("hidden");
     els.spectateBar.classList.add("hidden");
     els.fullmapOverlay.classList.add("hidden");
+    els.vendingModal.classList.add("hidden");
     els.quickchatMenu.classList.add("hidden");
     els.hud.classList.remove("hidden");
     els.killFeed.innerHTML = "";
-    els.hudAliveLbl.textContent = isTraining ? "TARGET" : "HIDUP";
+    els.hudAliveLbl.textContent = isTraining ? "TARGET" : duel ? "DUEL" : "HIDUP";
     els.hudAlive.textContent = aliveCount;
     els.hudKills.textContent = "0";
+    els.duelScoreboard.classList.toggle("hidden", !duel);
+    els.duelLoadoutBar.classList.toggle("hidden", !duel);
+    if (duel) uiCallbacks.updateDuelScoreboard(duel, net.playerId);
     if (hero) els.hudSkillIcon.textContent = hero.skill.icon;
     updateTouchVisibility();
     if (!touchEnabled) els.pointerLockHint.classList.remove("hidden");
+  },
+
+  updateDuelScoreboard(duel, localId) {
+    if (!duel || !duel.active) {
+      els.duelScoreboard.classList.add("hidden");
+      els.duelLoadoutBar.classList.add("hidden");
+      return;
+    }
+    els.duelScoreboard.classList.remove("hidden");
+    els.duelLoadoutBar.classList.toggle("hidden", duel.phase !== "countdown");
+    const isA = duel.pA.id === localId;
+    const leftP = isA ? duel.pA : duel.pB;
+    const rightP = isA ? duel.pB : duel.pA;
+    els.dsNameA.textContent = leftP.name;
+    els.dsScoreA.textContent = String(duel.scores[leftP.id] || 0);
+    els.dsNameB.textContent = rightP.name;
+    els.dsScoreB.textContent = String(duel.scores[rightP.id] || 0);
+    els.dsRoundLbl.textContent = duel.phase === "countdown"
+      ? `RONDE ${duel.round} • ${Math.max(1, Math.ceil(duel.timer))}d`
+      : `RONDE ${duel.round}`;
+    els.dsTargetLbl.textContent = `TARGET ${duel.targetWins}`;
+    els.duelLoadoutBar.querySelectorAll(".dl-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.ld === duel.loadoutId);
+    });
   },
 
   updateHud(d) {
@@ -946,6 +989,22 @@ const uiCallbacks = {
     els.hudPoi.textContent = d.poiName;
     els.compassStrip.textContent = formatCompass(d.compassDeg);
     els.hudFpsPill.textContent = `${d.fps} FPS`;
+
+    if (d.isOnline) {
+      els.hudPingPill.classList.remove("hidden");
+      if (net.isHost) {
+        els.hudPingPill.textContent = "📶 HOST";
+        els.hudPingPill.classList.remove("warn", "bad");
+      } else {
+        const ms = d.pingMs || 0;
+        els.hudPingPill.textContent = ms > 0 ? `📶 ${ms}ms` : "📶 ...";
+        els.hudPingPill.classList.toggle("warn", ms >= 85 && ms < 165);
+        els.hudPingPill.classList.toggle("bad", ms >= 165);
+      }
+    } else {
+      els.hudPingPill.classList.add("hidden");
+    }
+    if (d.isDuel && d.duel) uiCallbacks.updateDuelScoreboard(d.duel, net.playerId);
 
     const mins = Math.floor(d.zoneTimer / 60), secs = String(d.zoneTimer % 60).padStart(2, "0");
     els.hudZoneTimer.textContent = d.isTraining ? "LATIHAN" : `${d.zoneShrinking ? "SUSUT" : "Z" + d.zonePhase} • ${mins}:${secs}`;
@@ -1179,7 +1238,7 @@ const uiCallbacks = {
     clearTimeout(airdropTimer); airdropTimer = setTimeout(() => els.airdropAlert.classList.add("hidden"), 4800);
   },
   showSpectate(name) { els.spectateTarget.textContent = name; els.spectateBar.classList.remove("hidden"); },
-  showMatchEnd({ isWin, rank, kills, headshots, damage, timeSec, winnerName }) {
+  showMatchEnd({ isWin, rank, kills, headshots, damage, timeSec, winnerName, duelSummary = null }) {
     const earnedCoins = (isWin ? 150 : 40) + kills * 25;
     const earnedXp = (isWin ? 180 : 60) + kills * 30;
     career.matches++; career.kills += kills; career.coins += earnedCoins; career.xp += earnedXp;
@@ -1188,27 +1247,37 @@ const uiCallbacks = {
 
     els.spectateBar.classList.add("hidden"); els.scopeOverlay.classList.add("hidden");
     els.teleZoomBar.classList.add("hidden"); els.moveStatePill.classList.add("hidden");
-    els.fullmapOverlay.classList.add("hidden"); els.skillVignette.style.opacity = "0";
+    els.duelScoreboard.classList.add("hidden"); els.duelLoadoutBar.classList.add("hidden");
+    els.fullmapOverlay.classList.add("hidden"); els.vendingModal.classList.add("hidden"); els.skillVignette.style.opacity = "0";
     els.endOverlay.classList.remove("hidden");
 
-    els.endTitle.textContent = isWin ? "ALBAB BOOYAH!" : "TERELIMINASI";
+    if (duelSummary) {
+      els.endTitle.textContent = isWin ? "JUARA DUEL 1v1!" : "KALAH DUEL 1v1";
+      els.endBadge.textContent = isWin ? "🥊 PEMENANG CLASH 1v1 ALBAB" : "🥊 DUEL 1v1 SELESAI";
+      els.endDuelScore.textContent = `${duelSummary.pA}  ${duelSummary.scoreA}  —  ${duelSummary.scoreB}  ${duelSummary.pB}`;
+      els.endDuelScore.classList.remove("hidden");
+      els.endSubtitle.textContent = isWin ? "Kamu mendominasi duel satu lawan satu!" : `Pemenang Duel: ${winnerName}`;
+    } else {
+      els.endDuelScore.classList.add("hidden");
+      els.endTitle.textContent = isWin ? "ALBAB BOOYAH!" : "TERELIMINASI";
+      els.endBadge.textContent = isWin ? "🏆 JUARA ALBAB FIRE ZONE" : `PERINGKAT #${rank}`;
+      els.endSubtitle.textContent = isWin ? "Luar biasa! Kamu menguasai Pulau ALBAB!" : winnerName ? `Pemenang: ${winnerName}` : "Terus berlatih di Training Ground!";
+    }
     els.endTitle.classList.toggle("lost", !isWin);
-    els.endBadge.textContent = isWin ? "🏆 JUARA ALBAB FIRE ZONE" : `PERINGKAT #${rank}`;
-    els.endSubtitle.textContent = isWin ? "Luar biasa! Kamu menguasai Pulau ALBAB!" : winnerName ? `Pemenang: ${winnerName}` : "Terus berlatih di Training Ground!";
 
     // MVP Medal Badges
     const medals = [];
-    if (isWin) medals.push("🏆 ALBAB MVP");
+    if (isWin) medals.push(duelSummary ? "🥊 DUEL CHAMPION" : "🏆 ALBAB MVP");
     if (headshots >= 2) medals.push("🎯 SHARPSHOOTER");
     if (kills >= 4) medals.push("🔥 BERSERKER");
     if (timeSec >= 120) medals.push("🛡️ SURVIVOR");
     els.endMedals.innerHTML = medals.map((m) => `<span class="medal-pill">${m}</span>`).join("");
 
-    els.statRank.textContent = `#${rank}`;
+    els.statRank.textContent = duelSummary ? (isWin ? "WIN" : "LOSE") : `#${rank}`;
     els.statKills.textContent = kills;
     els.statDamage.textContent = damage;
     els.statReward.textContent = `+${earnedCoins} 🪙`;
-    els.btnPlayAgain.classList.toggle("hidden", !lastModeWasSolo && !net.isHost);
+    els.btnPlayAgain.classList.toggle("hidden", lastModeType === "online" && !net.isHost);
   },
 };
 
@@ -1286,7 +1355,7 @@ function renderRoster() {
     els.rosterList.appendChild(item);
   }
 }
-function broadcastRoster() { if (net.isHost && net.connected) net.broadcast({ t: "roster", players: roomPlayers, squad: roomSquadMode }); }
+function broadcastRoster() { if (net.isHost && net.connected) net.broadcast({ t: "roster", players: roomPlayers, mode: roomMode, targetWins: duelTargetWins }); }
 net.onStatus = (status, text) => { els.roomConnStatus.textContent = text; els.roomConnStatus.classList.toggle("warn", status !== "connected"); };
 net.onMessage = (msg) => {
   if (msg.t === "join" && net.isHost) {
@@ -1299,12 +1368,17 @@ net.onMessage = (msg) => {
   }
   if (msg.t === "leave" && net.isHost) { roomPlayers = roomPlayers.filter((p) => p.id !== msg.id); renderRoster(); broadcastRoster(); return; }
   if (msg.t === "roster" && !net.isHost) {
-    roomPlayers = msg.players || []; roomSquadMode = !!msg.squad;
-    if (roomPlayers.some((p) => p.id === net.playerId)) { net.stopJoinRetry(); els.roomConnStatus.textContent = `Terhubung • Mode: ${roomSquadMode ? "SQUAD 1 TIM" : "SOLO FFA"}`; els.roomConnStatus.classList.remove("warn"); }
+    roomPlayers = msg.players || []; roomMode = msg.mode || "ffa"; duelTargetWins = msg.targetWins || 5;
+    if (roomPlayers.some((p) => p.id === net.playerId)) {
+      net.stopJoinRetry();
+      const mLbl = roomMode === "duel" ? `🥊 DUEL 1v1 (Target ${duelTargetWins} Poin)` : roomMode === "squad" ? "🛡️ SQUAD 1 TIM" : "⚔️ SOLO BR";
+      els.roomConnStatus.textContent = `Terhubung • Mode: ${mLbl}`;
+      els.roomConnStatus.classList.remove("warn");
+    }
     renderRoster(); return;
   }
   if (msg.t === "chat") { appendChat(msg.name, msg.text); if (net.isHost) net.broadcast(msg); return; }
-  if (msg.t === "start" && !net.isHost) { lastModeWasSolo = false; game.startMatch(msg.config, false); return; }
+  if (msg.t === "start" && !net.isHost) { lastModeType = "online"; game.startMatch(msg.config, false); return; }
   game.handleNetworkMessage(msg);
 };
 
@@ -1329,8 +1403,28 @@ els.btnJoinRoom.addEventListener("click", () => {
   enterRoomModal(code, false);
 });
 els.btnLeaveRoom.addEventListener("click", leaveRoom);
-els.btnModeFfa.addEventListener("click", () => { roomSquadMode = false; els.btnModeFfa.classList.add("active"); els.btnModeSquad.classList.remove("active"); broadcastRoster(); });
-els.btnModeSquad.addEventListener("click", () => { roomSquadMode = true; els.btnModeSquad.classList.add("active"); els.btnModeFfa.classList.remove("active"); broadcastRoster(); });
+function setRoomModeUI(mode) {
+  roomMode = mode;
+  els.btnModeFfa.classList.toggle("active", mode === "ffa");
+  els.btnModeSquad.classList.toggle("active", mode === "squad");
+  els.btnModeDuel.classList.toggle("active", mode === "duel");
+  els.duelTargetRow.classList.toggle("hidden", mode !== "duel");
+  els.botSettingRoomWrap.classList.toggle("hidden", mode === "duel");
+  broadcastRoster();
+}
+els.btnModeFfa.addEventListener("click", () => setRoomModeUI("ffa"));
+els.btnModeSquad.addEventListener("click", () => setRoomModeUI("squad"));
+els.btnModeDuel.addEventListener("click", () => setRoomModeUI("duel"));
+els.setDuelTarget.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  duelTargetWins = parseInt(b.dataset.val, 10) || 5;
+  els.setDuelTarget.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+  broadcastRoster();
+});
+
+els.duelLoadoutBar.querySelectorAll(".dl-btn").forEach((b) => {
+  bindTactileTap(b, () => game.selectDuelLoadout(b.dataset.ld));
+});
 function sendChatMsg() {
   const txt = els.inputChat.value.trim(); if (!txt) return;
   els.inputChat.value = ""; appendChat(game.localName, txt);
@@ -1343,22 +1437,42 @@ els.btnCopyCode.addEventListener("click", () => { navigator.clipboard?.writeText
 els.btnCopyLink.addEventListener("click", () => { const url = `${location.origin}${location.pathname}?room=${encodeURIComponent(net.roomCode || "")}`; navigator.clipboard?.writeText(url).catch(() => {}); els.btnCopyLink.textContent = "✓ Link WA Tersalin!"; setTimeout(() => (els.btnCopyLink.textContent = "🔗 Salin Link WA"), 1800); });
 
 function startHostOnlineMatch() {
+  lastModeType = "online";
+  if (roomMode === "duel") {
+    const config = game.buildDuelConfig(roomPlayers, duelTargetWins, "sg_ar");
+    net.broadcast({ t: "start", config });
+    game.startDuelMatch(config, false);
+    return;
+  }
   const botCount = parseInt(els.sliderBotsRoom.value, 10) || 0;
-  const safeBots = roomSquadMode ? Math.max(4, botCount) : (roomPlayers.length + botCount < 2 ? 1 : botCount);
-  const config = game.buildMatchConfig(roomPlayers, safeBots, roomSquadMode);
-  lastModeWasSolo = false; net.broadcast({ t: "start", config }); game.startMatch(config, false);
+  const isSquad = roomMode === "squad";
+  const safeBots = isSquad ? Math.max(4, botCount) : (roomPlayers.length + botCount < 2 ? 1 : botCount);
+  const config = game.buildMatchConfig(roomPlayers, safeBots, isSquad);
+  net.broadcast({ t: "start", config });
+  game.startMatch(config, false);
 }
 els.btnStartMatch.addEventListener("click", () => { sound.ensureContext(); startHostOnlineMatch(); });
 
 function startSoloOfflineMatch() {
-  const botCount = parseInt(els.sliderBotsHome.value, 10) || 11;
+  const botCount = parseInt(els.sliderBotsHome.value, 10) || 15;
   const me = { id: net.playerId, name: game.localName, skin: selectedSkin, isHost: true };
-  lastModeWasSolo = true;
+  lastModeType = "solo";
   game.startMatch(game.buildMatchConfig([me], botCount, false), true);
 }
+function startSoloDuelMatch() {
+  const me = { id: net.playerId, name: game.localName, skin: selectedSkin, isHost: true };
+  lastModeType = "duel_solo";
+  game.startDuelMatch(game.buildDuelConfig([me], duelTargetWins, "sg_ar"), true);
+}
 els.btnPlaySolo.addEventListener("click", () => { sound.ensureContext(); startSoloOfflineMatch(); });
-els.btnPlayTraining.addEventListener("click", () => { sound.ensureContext(); lastModeWasSolo = true; game.startTrainingGround(); });
-els.btnPlayAgain.addEventListener("click", () => { sound.ensureContext(); if (lastModeWasSolo) startSoloOfflineMatch(); else if (net.isHost) startHostOnlineMatch(); });
+els.btnPlayDuel.addEventListener("click", () => { sound.ensureContext(); startSoloDuelMatch(); });
+els.btnPlayTraining.addEventListener("click", () => { sound.ensureContext(); lastModeType = "solo"; game.startTrainingGround(); });
+els.btnPlayAgain.addEventListener("click", () => {
+  sound.ensureContext();
+  if (lastModeType === "duel_solo") startSoloDuelMatch();
+  else if (lastModeType === "solo") startSoloOfflineMatch();
+  else if (net.isHost) startHostOnlineMatch();
+});
 
 function goBackToLobby() {
   if (hudEditActive) closeHudEditor();
@@ -1366,6 +1480,7 @@ function goBackToLobby() {
   els.hud.classList.add("hidden"); els.endOverlay.classList.add("hidden");
   els.spectateBar.classList.add("hidden"); els.scopeOverlay.classList.add("hidden");
   els.teleZoomBar.classList.add("hidden"); els.moveStatePill.classList.add("hidden");
+  els.duelScoreboard.classList.add("hidden"); els.duelLoadoutBar.classList.add("hidden"); els.hudPingPill.classList.add("hidden");
   els.fullmapOverlay.classList.add("hidden"); els.vendingModal.classList.add("hidden"); els.skillVignette.style.opacity = "0";
   els.lobbyOverlay.classList.remove("hidden");
   game.returnToLobby(); sound.startLobbyBgm();

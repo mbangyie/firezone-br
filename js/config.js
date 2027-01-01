@@ -74,6 +74,13 @@ export const DEFAULT_HUD_LAYOUT = {
   freelook:   { x: 80, y: 29, scale: 100, opacity: 85, label: "360° Mata" },
 };
 
+export const DUEL_LOADOUTS = [
+  { id: "sg_ar",   name: "SG2 + M4A1",  slot0: "M4A1",  slot1: "M1887" },
+  { id: "awm_mp",  name: "AWM + MP40",  slot0: "MP40",  slot1: "AWM"   },
+  { id: "groza_de",name: "GROZA + DE",  slot0: "GROZA", slot1: "DEAGLE"},
+  { id: "ak_m10",  name: "AK47 + M1014",slot0: "AK47",  slot1: "M1014" },
+];
+
 export const VENDING_ITEMS = [
   { id: "gloo3",  name: "Gloo Wall x3",       icon: "🧊", cost: 200, desc: "3x Dinding Es pelindung instan" },
   { id: "med2",   name: "Super Medkit x2",    icon: "➕", cost: 150, desc: "2x Medkit + 100 EP instan" },

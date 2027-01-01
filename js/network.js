@@ -1,4 +1,4 @@
-// ALBAB FIRE — Online Multiplayer Transport (MQTT over WSS with Multi-Broker Failover & Room Chat)
+// ALBAB FIRE ZONE v8.0 — Low-Latency Online Multiplayer Transport (MQTT over WSS, Multi-Broker Failover, Live Ping RTT)
 
 const BROKERS = [
   "wss://broker.emqx.io:8084/mqtt",
@@ -28,8 +28,10 @@ export class NetworkManager {
     this.brokerIdx = 0;
     this.onStatus = () => {};
     this.onMessage = () => {};
+    this.pingMs = 0;
     this._joinRetryTimer = null;
     this._connectTimeout = null;
+    this._pingTimer = null;
   }
 
   get topicH2C() { return `albabfire26/${this.roomCode}/h2c`; }
@@ -91,6 +93,10 @@ export class NetworkManager {
           this._sendJoin();
           clearInterval(this._joinRetryTimer);
           this._joinRetryTimer = setInterval(() => this._sendJoin(), 1400);
+          clearInterval(this._pingTimer);
+          this._pingTimer = setInterval(() => {
+            if (this.connected) this.sendToHost({ t: "ping", ts: Date.now() });
+          }, 3000);
         }
       });
     });
@@ -99,6 +105,14 @@ export class NetworkManager {
       try {
         const msg = JSON.parse(payload.toString());
         if (msg.sender === this.playerId) return;
+        if (msg.t === "ping" && this.isHost) {
+          this.broadcast({ t: "pong", to: msg.sender, ts: msg.ts });
+          return;
+        }
+        if (msg.t === "pong" && msg.to === this.playerId) {
+          this.pingMs = Math.max(1, Math.min(999, Date.now() - msg.ts));
+          return;
+        }
         this.onMessage(msg);
       } catch (_e) {}
     });
@@ -140,6 +154,9 @@ export class NetworkManager {
 
   disconnect() {
     clearTimeout(this._connectTimeout);
+    clearInterval(this._pingTimer);
+    this._pingTimer = null;
+    this.pingMs = 0;
     this.stopJoinRetry();
     if (this.client) {
       if (this.connected && !this.isHost) {

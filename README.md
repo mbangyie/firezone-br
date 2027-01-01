@@ -1,8 +1,8 @@
-# 🔥 ALBAB FIRE ZONE (v7.0 — FREE FIRE MAX Edition)
+# 🔥 ALBAB FIRE ZONE (v8.0 — Anti-Lag Mabar & 1v1 Clash Duel Edition)
 
-**ALBAB FIRE ZONE** adalah game **3D Battle Royale Multiplayer Online** bergaya **Free Fire MAX terbaru** dengan pulau perang raksasa **760m × 760m (14 Area Perang / POI)**, **Tombol Drag Fire & Drag Headshot**, **Joystick 3-Mode + Auto-Sprint Lock**, **Bar EP + Jamur (`🍄`)**, **Vending Machine Arsenal (`🏪`) + Koin Perang**, **Launch Pad / Ketapel Lontar (`🚀`)**, **Barel Merah Meledak (`🛢️`)**, **Tiarap/Prone (`🛌`)**, **Quick Weapon Switch (`🔁`)**, **Tombol Gloo Wall & Medkit Besar**, **Custom HUD Drag & Drop**, **Tele Scope 1.5x–8x**, **4 Mode Kamera (TPP/Bahu/FPP/Crosshair Only)**, **Musik Perang Epik**, dan grafis **Ultra HD 3D**.
+**ALBAB FIRE ZONE** adalah game **3D Battle Royale & 1v1 Clash Duel Online** bergaya **Free Fire MAX** dengan **Netcode Anti-Lag Mabar** (10Hz delta-sync + dead-reckoning + spatial collider grid + 15Hz HUD throttle + Ping meter live), **Mode Duel 1v1 dengan Papan Skor Ronde (Target 3/5/7 Poin + Loadout Ronde)**, pulau perang luas **760m × 760m (14 Area Perang / POI)**, **Tombol Drag Fire & Drag Headshot**, **Joystick 3-Mode + Auto-Sprint Lock**, **Bar EP + Jamur**, **Vending Arsenal**, **Launch Pad**, **Barel Meledak**, **Tiarap/Prone**, **Gloo Wall & Medkit**, **Custom HUD Drag & Drop**, **Tele Scope 1.5x–8x**, **4 Mode Kamera**, dan **Musik Perang Epik**.
 
-🔗 **Main Online Langsung:** https://mbangyie.github.io/firezone-br/?v=7
+🔗 **Main Online Langsung:** https://mbangyie.github.io/firezone-br/?v=8
 
 ---
 
